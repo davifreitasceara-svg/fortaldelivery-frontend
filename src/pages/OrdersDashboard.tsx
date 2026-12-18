@@ -829,6 +829,29 @@ export function OrdersDashboard() {
           ...(security_pin !== undefined ? { security_pin } : {}),
         }),
       }),
+    onMutate: async (vars) => {
+      await qc.cancelQueries({ queryKey: ['admin-orders'] })
+      const prevOrders = qc.getQueriesData<OrderExtended[]>({ queryKey: ['admin-orders'] })
+      qc.setQueriesData<OrderExtended[]>({ queryKey: ['admin-orders'] }, (old) => {
+        if (!Array.isArray(old)) return old
+        return old.map((o) =>
+          o.pedido_num === vars.pedido_num
+            ? {
+                ...o,
+                status: vars.status,
+                ...(vars.entregador_id !== undefined ? { entregador_id: vars.entregador_id } : {}),
+              }
+            : o,
+        )
+      })
+      if (vars.status !== 5) {
+        setDispatchModal(null)
+        setDispatchDriverId(null)
+        setDispatchRideFee('')
+        setDispatchCortesia(false)
+      }
+      return { prevOrders }
+    },
     onSuccess: () => {
       setDispatchModal(null)
       setDispatchDriverId(null)
@@ -851,7 +874,12 @@ export function OrdersDashboard() {
         // ignore if unsupported
       }
     },
-    onError: (err) => {
+    onError: (err, _vars, ctx) => {
+      if (ctx?.prevOrders) {
+        for (const [key, data] of ctx.prevOrders) {
+          qc.setQueryData(key, data)
+        }
+      }
       setCancelPinError(err instanceof Error ? err.message : 'Erro ao atualizar pedido')
     },
   })
