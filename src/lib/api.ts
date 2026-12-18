@@ -436,6 +436,16 @@ export interface Storefront {
     lng?: string
   }
   is_open: boolean
+  business_hours?: Array<{
+    day_index: number
+    day_name: string
+    enabled: boolean
+    open: string
+    close: string
+    is_today: boolean
+  }>
+  next_open_label?: string | null
+  today_hours_label?: string
   sellers?: Array<{
     vend_id: number
     vend_nome: string

@@ -234,6 +234,7 @@ function MobileStorefrontView() {
     percent_bps: number
   } | null>(null)
   const [showAllCatsGrid, setShowAllCatsGrid] = useState(false)
+  const [hoursModalOpen, setHoursModalOpen] = useState(false)
   const catCarouselRef = useRef<HTMLDivElement>(null)
   const [couponError, setCouponError] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
@@ -1326,6 +1327,21 @@ function MobileStorefrontView() {
   const handleCheckout = (e: FormEvent) => {
     e.preventDefault()
     setCheckoutError('')
+    if (!is_open && !isMesaMode && !isVendedorMode) {
+      const canScheduleNow = Boolean(store.enable_agendamento) && scheduleMode === 'agendar' && Boolean(scheduleDate && scheduleTime)
+      if (!canScheduleNow) {
+        if (store.enable_agendamento) {
+          setCheckoutError('A loja está fechada no momento. Selecione "Agendar" na etapa de entrega para programar seu pedido.')
+        } else {
+          setCheckoutError(
+            data?.next_open_label
+              ? `A loja está fechada no momento. ${data.next_open_label}.`
+              : 'A loja está fechada no momento. Confira nossos horários de funcionamento.',
+          )
+        }
+        return
+      }
+    }
     if (
       !isMesaMode &&
       deliveryType === 'entrega' &&
@@ -1444,8 +1460,11 @@ function MobileStorefrontView() {
               />
             </div>
 
-            <span
-              className={`mb-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+            <button
+              type="button"
+              onClick={() => setHoursModalOpen(true)}
+              title="Ver horários de funcionamento"
+              className={`mb-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition hover:brightness-95 ${
                 is_open
                   ? isDark
                     ? 'bg-emerald-500/15 text-emerald-400'
@@ -1460,9 +1479,131 @@ function MobileStorefrontView() {
                   is_open ? 'bg-emerald-500' : 'bg-rose-500'
                 }`}
               />
-              {is_open ? 'Aberto' : 'Fechado'}
-            </span>
+              <span>{is_open ? 'Aberto' : 'Fechado'}</span>
+              {data.today_hours_label && (
+                <span className="opacity-75 font-semibold hidden sm:inline">
+                  • {data.today_hours_label}
+                </span>
+              )}
+              <Clock className="w-3 h-3 opacity-70" />
+            </button>
           </div>
+
+          {!is_open && !isMesaMode && !isVendedorMode && (
+            <div
+              className={`mt-3 p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+                isDark
+                  ? 'bg-rose-950/35 border-rose-900/60 text-rose-200'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-extrabold leading-tight">
+                    Loja fechada no momento
+                  </div>
+                  <div className="text-[11px] opacity-85 mt-0.5">
+                    {data.next_open_label || 'Confira nossos horários de funcionamento'}
+                    {store.enable_agendamento
+                      ? ' • Você pode agendar seu pedido!'
+                      : ' • Apenas visualização do cardápio'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHoursModalOpen(true)}
+                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 cursor-pointer transition"
+              >
+                Ver horários
+              </button>
+            </div>
+          )}
+
+          {hoursModalOpen && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setHoursModalOpen(false)}
+            >
+              <div
+                className={`w-full max-w-sm rounded-3xl border shadow-2xl p-5 space-y-4 ${
+                  isDark
+                    ? 'bg-slate-900 border-slate-800 text-white'
+                    : 'bg-white border-slate-200 text-slate-900'
+                }`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="w-9 h-9 rounded-xl text-white flex items-center justify-center"
+                      style={{ backgroundColor: accent }}
+                    >
+                      <Clock className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold leading-tight">
+                        Horários de Funcionamento
+                      </h3>
+                      <p className="text-[11px] opacity-70">
+                        {is_open
+                          ? `Aberto agora (${data.today_hours_label || 'hoje'})`
+                          : data.next_open_label || 'Fechado no momento'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHoursModalOpen(false)}
+                    className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  {(data.business_hours || []).map((d) => (
+                    <div
+                      key={d.day_index}
+                      className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs ${
+                        d.is_today
+                          ? isDark
+                            ? 'bg-slate-800 ring-1 ring-emerald-500/40 font-extrabold'
+                            : 'bg-slate-100 ring-1 ring-slate-300 font-extrabold'
+                          : isDark
+                            ? 'bg-slate-950/40 text-slate-300'
+                            : 'bg-slate-50/80 text-slate-700'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        {d.day_name}
+                        {d.is_today && (
+                          <span
+                            className="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold text-white"
+                            style={{ backgroundColor: accent }}
+                          >
+                            Hoje
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={
+                          d.enabled
+                            ? 'tabular-nums font-bold'
+                            : 'text-rose-500 font-semibold'
+                        }
+                      >
+                        {d.enabled ? `${d.open} às ${d.close}` : 'Fechado'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="mt-2.5 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">

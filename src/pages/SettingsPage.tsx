@@ -954,7 +954,14 @@ export function SettingsPage() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-settings'] })
-      notify('Períodos de funcionamento salvos!')
+      try {
+        const ch = new BroadcastChannel('fortal-live-sync')
+        ch.postMessage({ type: 'storefront-updated' })
+        ch.close()
+      } catch {
+        // ignore
+      }
+      notify('Períodos de funcionamento salvos e aplicados ao cardápio!')
     },
     onError: (e: Error) => notify(e.message, 'err'),
   })
@@ -1486,9 +1493,53 @@ export function SettingsPage() {
                       <Clock className="w-4 h-4" />
                     </div>
                     <div>
-                      <h2 className="font-extrabold text-slate-900 text-sm">
-                        Períodos de Funcionamento
-                      </h2>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="font-extrabold text-slate-900 text-sm">
+                          Períodos de Funcionamento
+                        </h2>
+                        {(() => {
+                          const now = new Date()
+                          const jsDay = now.getDay() // 0=Sun..6=Sat
+                          const idx = jsDay === 0 ? 6 : jsDay - 1 // 0=Mon..6=Sun
+                          const prevIdx = (idx + 6) % 7
+                          const curMin = now.getHours() * 60 + now.getMinutes()
+                          const toMin = (hhmm: string) => {
+                            const [h, m] = (hhmm || '').split(':').map(Number)
+                            return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null
+                          }
+                          let openNow = false
+                          if (daysOpen[idx]) {
+                            const o = toMin(dayHours[idx]?.[0])
+                            const c = toMin(dayHours[idx]?.[1])
+                            if (o !== null && c !== null) {
+                              openNow = o <= c ? curMin >= o && curMin <= c : curMin >= o
+                            }
+                          }
+                          if (!openNow && daysOpen[prevIdx]) {
+                            const po = toMin(dayHours[prevIdx]?.[0])
+                            const pc = toMin(dayHours[prevIdx]?.[1])
+                            if (po !== null && pc !== null && po > pc && curMin <= pc) {
+                              openNow = true
+                            }
+                          }
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                openNow
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  openNow ? 'bg-emerald-500' : 'bg-rose-500'
+                                }`}
+                              />
+                              {openNow ? 'Aberta agora' : 'Fechada agora'}
+                            </span>
+                          )
+                        })()}
+                      </div>
                       <p className="text-[11px] text-slate-500">
                         Defina os dias e horários que a loja aceita pedidos
                       </p>
