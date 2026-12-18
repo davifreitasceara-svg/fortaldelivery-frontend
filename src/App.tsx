@@ -20,6 +20,7 @@ import { LastSalesReportPage } from './pages/LastSalesReportPage'
 import { CustomersReportPage } from './pages/CustomersReportPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AccessControlPage } from './pages/AccessControlPage'
+import { CashRegisterPage } from './pages/CashRegisterPage'
 import { StorefrontPage } from './pages/StorefrontPage'
 import { KioskStorefrontPage } from './pages/KioskStorefrontPage'
 import { TrackOrderPage } from './pages/TrackOrderPage'
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="clientes" element={<MasterClientsPage />} />
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="pedidos" element={<OrdersDashboard />} />
+            <Route path="caixa" element={<CashRegisterPage />} />
             <Route path="logistica" element={<LogisticsPage />} />
             <Route path="cupons" element={<CouponsPage />} />
             <Route path="entregadores" element={<DriversPage />} />

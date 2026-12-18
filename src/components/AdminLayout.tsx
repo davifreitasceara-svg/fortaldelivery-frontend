@@ -31,6 +31,7 @@ import {
   TrendingUp,
   Users,
   UtensilsCrossed,
+  Wallet,
   X,
 } from 'lucide-react'
 import { apiFetch, AuthUser, clearAuthSession, getStoredUser, getToken, hasPermission, setAuthSession } from '../lib/api'
@@ -237,6 +238,13 @@ export function AdminLayout() {
                   sub: 'Cardápio rápido com atendente e senha',
                   keywords: 'balcao caixa atendente retirada venda',
                   icon: Receipt,
+                },
+                {
+                  to: '/admin/caixa',
+                  label: 'Fechamento de Caixa',
+                  sub: 'Abertura, sangrias, suprimentos e conferência',
+                  keywords: 'caixa fechamento abertura sangria suprimento gaveta turno',
+                  icon: Wallet,
                 },
               ]
             : []),
