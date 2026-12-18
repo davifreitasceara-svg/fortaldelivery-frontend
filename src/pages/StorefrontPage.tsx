@@ -167,6 +167,7 @@ function MobileStorefrontView() {
   const [customerModalAddAddr, setCustomerModalAddAddr] = useState(false)
   const [ordersSheetOpen, setOrdersSheetOpen] = useState(false)
   const [locationConfirmed, setLocationConfirmed] = useState(false)
+  const [uberPickupMode, setUberPickupMode] = useState(false)
   const [switchingAddrId, setSwitchingAddrId] = useState<number | null>(null)
   const [customerSession, setCustomerSession] = useState<CustomerSessionData | null>(null)
   const [mesaComandaOpen, setMesaComandaOpen] = useState(false)
@@ -318,6 +319,23 @@ function MobileStorefrontView() {
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sigla, Boolean(data?.neighborhoods?.length)])
+
+  // Auto-seleciona modalidade habilitada pela loja (Delivery / Retirada / Uber)
+  useEffect(() => {
+    const st = data?.store
+    if (!st || isMesaMode) return
+    if (st.enable_entrega === false && deliveryType === 'entrega') {
+      if (st.enable_balcao !== false || st.enable_uber) {
+        setDeliveryType('balcao')
+        setUberPickupMode(st.enable_balcao === false && Boolean(st.enable_uber))
+      }
+    } else if (st.enable_balcao === false && !st.enable_uber && deliveryType === 'balcao') {
+      if (st.enable_entrega !== false) {
+        setDeliveryType('entrega')
+        setUberPickupMode(false)
+      }
+    }
+  }, [data?.store, deliveryType, isMesaMode])
 
   const handleCustomerAuthenticated = (res: CustomerSessionData) => {
     setCustomerSession(res)
@@ -4712,11 +4730,28 @@ function MobileStorefrontView() {
         const progressPct =
           wizardSteps.length <= 1 ? 100 : Math.round((activeStepIdx / (wizardSteps.length - 1)) * 100)
 
+        const minOrderValueCents = !isMesaMode ? store.pedido_minimo_valor_cents || 0 : 0
+        const minOrderQty = !isMesaMode ? store.pedido_minimo_qtd || 0 : 0
+        const missingMinValueCents = Math.max(0, minOrderValueCents - subtotalCents)
+        const missingMinQty = Math.max(0, minOrderQty - totalItems)
+
         const validateAndNext = async () => {
           setCheckoutError('')
           if (checkoutStep === 1) {
             if (cart.length === 0) {
               setCheckoutError('Adicione pelo menos 1 item na sacola para continuar.')
+              return
+            }
+            if (missingMinValueCents > 0) {
+              setCheckoutError(
+                `Pedido mínimo de ${formatBRL(minOrderValueCents)}. Adicione mais ${formatBRL(missingMinValueCents)} para continuar.`,
+              )
+              return
+            }
+            if (missingMinQty > 0) {
+              setCheckoutError(
+                `Quantidade mínima de ${minOrderQty} ${minOrderQty === 1 ? 'item' : 'itens'}. Adicione mais ${missingMinQty} para continuar.`,
+              )
               return
             }
             setCheckoutStep(2)
@@ -5159,6 +5194,25 @@ function MobileStorefrontView() {
                         )}
                       </div>
 
+                      {/* Requisitos Mínimos de Pedido (Valor mínimo / Qtd mínima) */}
+                      {(missingMinValueCents > 0 || missingMinQty > 0) && (
+                        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs space-y-1">
+                          <div className="font-extrabold">⚠️ Requisito mínimo de pedido</div>
+                          {missingMinValueCents > 0 && (
+                            <div>
+                              Valor mínimo: <b>{formatBRL(minOrderValueCents)}</b> — faltam{' '}
+                              <b className="text-rose-700">{formatBRL(missingMinValueCents)}</b> para liberar.
+                            </div>
+                          )}
+                          {missingMinQty > 0 && (
+                            <div>
+                              Quantidade mínima: <b>{minOrderQty} itens</b> — adicione mais{' '}
+                              <b className="text-rose-700">{missingMinQty}</b>.
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {/* Cartão Fidelidade (Pontos & Resgate) */}
                       {loyaltyCfg?.ativo && (() => {
                         const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || 100)
@@ -5295,38 +5349,100 @@ function MobileStorefrontView() {
                   <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
                     Como deseja receber?
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setDeliveryType('entrega')}
-                      className={`p-3.5 rounded-2xl border-2 text-sm font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
-                        deliveryType === 'entrega'
-                          ? 'border-orange-500 bg-orange-50/80 text-orange-700 shadow-2xs'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Bike className="w-5 h-5" />
-                      <span>Entrega</span>
-                      <span className="text-[10px] font-semibold opacity-75">
-                        {store.tempo_entrega || '35-50 min'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeliveryType('balcao')}
-                      className={`p-3.5 rounded-2xl border-2 text-sm font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
-                        deliveryType === 'balcao'
-                          ? 'border-orange-500 bg-orange-50/80 text-orange-700 shadow-2xs'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Store className="w-5 h-5" />
-                      <span>Retirada</span>
-                      <span className="text-[10px] font-semibold opacity-75">
-                        Grátis · {store.tempo_balcao || '20-30 min'}
-                      </span>
-                    </button>
-                  </div>
+                  {(() => {
+                    const allowDelivery = store.enable_entrega !== false
+                    const allowBalcao = store.enable_balcao !== false
+                    const allowUber = Boolean(store.enable_uber)
+                    const optsCount =
+                      (allowDelivery ? 1 : 0) + (allowBalcao ? 1 : 0) + (allowUber ? 1 : 0)
+                    return (
+                      <div
+                        className={`grid gap-2.5 ${
+                          optsCount >= 3
+                            ? 'grid-cols-3'
+                            : optsCount === 1
+                              ? 'grid-cols-1'
+                              : 'grid-cols-2'
+                        }`}
+                      >
+                        {allowDelivery && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeliveryType('entrega')
+                              setUberPickupMode(false)
+                            }}
+                            className={`p-3.5 rounded-2xl border-2 text-sm font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
+                              deliveryType === 'entrega'
+                                ? 'border-orange-500 bg-orange-50/80 text-orange-700 shadow-2xs'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Bike className="w-5 h-5" />
+                            <span>Entrega</span>
+                            <span className="text-[10px] font-semibold opacity-75">
+                              {store.tempo_entrega || '35-50 min'}
+                            </span>
+                          </button>
+                        )}
+                        {allowBalcao && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeliveryType('balcao')
+                              setUberPickupMode(false)
+                            }}
+                            className={`p-3.5 rounded-2xl border-2 text-sm font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
+                              deliveryType === 'balcao' && !uberPickupMode
+                                ? 'border-orange-500 bg-orange-50/80 text-orange-700 shadow-2xs'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Store className="w-5 h-5" />
+                            <span>Retirada</span>
+                            <span className="text-[10px] font-semibold opacity-75">
+                              Grátis · {store.tempo_balcao || '20-30 min'}
+                            </span>
+                          </button>
+                        )}
+                        {allowUber && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeliveryType('balcao')
+                              setUberPickupMode(true)
+                              if (!pickupPersonName.trim() && customerName.trim()) {
+                                setPickupPersonName(`${customerName.trim()} (Uber)`)
+                              }
+                              if (!pickupPersonPhone.trim() && customerPhone.trim()) {
+                                setPickupPersonPhone(customerPhone)
+                              }
+                            }}
+                            className={`p-3.5 rounded-2xl border-2 text-sm font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
+                              deliveryType === 'balcao' && uberPickupMode
+                                ? 'border-slate-900 bg-slate-900 text-white shadow-2xs'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Navigation className="w-5 h-5" />
+                            <span>Uber</span>
+                            <span className="text-[10px] font-semibold opacity-80">
+                              Você chama
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })()}
+
+                  {deliveryType === 'balcao' && uberPickupMode && (
+                    <div className="p-3 rounded-xl bg-slate-900 text-white text-xs space-y-1">
+                      <div className="font-extrabold">🚗 Retirada via Uber Flash / Uber Moto</div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                        Assim que o pedido ficar pronto, você solicita o Uber para retirar direto no endereço da loja (sem taxa de entrega da loja).
+                      </p>
+                    </div>
+                  )}
 
                   {deliveryType === 'entrega' && (
                     <div className="space-y-3">

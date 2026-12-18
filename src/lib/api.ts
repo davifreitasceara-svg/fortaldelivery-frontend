@@ -410,7 +410,10 @@ export interface Storefront {
     tempo_entrega: string
     enable_balcao: boolean
     enable_entrega: boolean
+    enable_uber?: boolean
     enable_agendamento?: boolean
+    pedido_minimo_valor_cents?: number
+    pedido_minimo_qtd?: number
     default_fee_cents: number
     tipo_frete?: string
     taxa_fixa_cents?: number
