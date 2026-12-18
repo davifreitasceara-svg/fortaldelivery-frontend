@@ -4,6 +4,8 @@ import {
   Check,
   Clock,
   Edit3,
+  Eye,
+  EyeOff,
   FileClock,
   Lock,
   Plus,
@@ -179,6 +181,7 @@ export function AccessControlPage() {
   const [uNome, setUNome] = useState('')
   const [uUsername, setUUsername] = useState('')
   const [uPassword, setUPassword] = useState('')
+  const [showUPassword, setShowUPassword] = useState(true)
   const [uProfileId, setUProfileId] = useState<number | ''>('')
   const [uAtivo, setUAtivo] = useState(1)
   const [uKdsSector, setUKdsSector] = useState<string>('')
@@ -750,12 +753,21 @@ export function AccessControlPage() {
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showUPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     value={uPassword}
                     onChange={(e) => setUPassword(e.target.value)}
                     placeholder="Mínimo 4 caracteres"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#bd1826]"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#bd1826]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowUPassword((v) => !v)}
+                    title={showUPassword ? 'Ocultar senha' : 'Exibir senha'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    {showUPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
               <div>
