@@ -1969,7 +1969,13 @@ function MobileStorefrontView() {
                   </span>
                   <div className="flex items-center gap-2">
                     {!showAllCatsGrid && circleItems.length > 3 && (
-                      <div className="flex items-center gap-1">
+                      <div
+                        className={
+                          typeof window !== 'undefined' && window.self !== window.top
+                            ? 'flex items-center gap-1'
+                            : 'hidden [@media(hover:hover)_and_(pointer:fine)]:flex items-center gap-1'
+                        }
+                      >
                         <button
                           type="button"
                           onClick={() =>
