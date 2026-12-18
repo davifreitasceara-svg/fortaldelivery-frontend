@@ -256,6 +256,8 @@ export interface StorefrontTheme {
   category_style?: 'circles' | 'tabs'
   category_all_img?: string
   category_combos_img?: string
+  category_all_label?: string
+  category_combos_label?: string
   button_radius: 'rounded' | 'sharp' | 'pill'
   banner_enabled: boolean
   banner_text: string
@@ -288,6 +290,8 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
   category_style: 'circles',
   category_all_img: '',
   category_combos_img: '',
+  category_all_label: '',
+  category_combos_label: '',
   button_radius: 'rounded',
   banner_enabled: false,
   banner_text: '',

@@ -1909,7 +1909,7 @@ function MobileStorefrontView() {
             const circleItems: CircleCatItem[] = [
               {
                 key: 'all',
-                label: 'Todos',
+                label: theme.category_all_label?.trim() || 'Todos',
                 active: activeCat === null,
                 img: resolveCatThumb(theme.category_all_img) || storeLogoThumb,
                 emoji: '🍽️',
@@ -1931,7 +1931,7 @@ function MobileStorefrontView() {
             if (standaloneCombos.length > 0) {
               circleItems.push({
                 key: 'combos',
-                label: segmentCfg.combosSectionTitle,
+                label: theme.category_combos_label?.trim() || segmentCfg.combosSectionTitle,
                 active: activeCat === 'combos',
                 img: resolveCatThumb(theme.category_combos_img) || firstComboImg,
                 emoji: '🎁',

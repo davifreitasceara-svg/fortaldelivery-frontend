@@ -426,6 +426,13 @@ export function MenuManager() {
       if (created?.cat_id) {
         setSelectedCatId(created.cat_id)
       }
+      try {
+        const ch = new BroadcastChannel('fortal-live-sync')
+        ch.postMessage({ type: 'storefront-updated' })
+        ch.close()
+      } catch {
+        // ignore
+      }
       notify('Categoria criada!')
     },
     onError: (e: Error) => notify(e.message, 'err'),
@@ -446,6 +453,13 @@ export function MenuManager() {
       setEditingCatId(null)
       qc.invalidateQueries({ queryKey: ['admin-categories'] })
       qc.invalidateQueries({ queryKey: ['admin-products'] })
+      try {
+        const ch = new BroadcastChannel('fortal-live-sync')
+        ch.postMessage({ type: 'storefront-updated' })
+        ch.close()
+      } catch {
+        // ignore
+      }
       notify('Categoria atualizada!')
     },
     onError: (e: Error) => notify(e.message, 'err'),

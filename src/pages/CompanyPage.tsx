@@ -40,6 +40,7 @@ import {
   PackageCheck,
   Gift,
   Star,
+  Pencil,
 } from 'lucide-react'
 import { GiftsManagerPanel, ReviewsManagerPanel } from '../components/GiftsReviewsPanels'
 import {
@@ -247,6 +248,9 @@ export function CompanyPage() {
   const [statusPreviewStep, setStatusPreviewStep] = useState<1 | 2 | 3 | 4 | 5>(3)
   const [toast, setToast] = useState('')
   const [uploadingCatPhotoKey, setUploadingCatPhotoKey] = useState<string | null>(null)
+  const [editingCatKey, setEditingCatKey] = useState<string | null>(null)
+  const [editingCatLabel, setEditingCatLabel] = useState('')
+  const [savingCatLabel, setSavingCatLabel] = useState(false)
   const catPhotoInputRef = useRef<HTMLInputElement>(null)
   const catPhotoTargetRef = useRef<string | null>(null)
 
@@ -301,6 +305,55 @@ export function CompanyPage() {
       qc.invalidateQueries({ queryKey: ['admin-categories'] })
       broadcastStorefrontSync()
       showToast(url ? 'Foto da categoria atualizada!' : 'Foto restaurada para automático!')
+    }
+  }
+
+  const saveCategoryCircleLabel = async (target: string, rawLabel: string) => {
+    const clean = rawLabel.trim()
+    setSavingCatLabel(true)
+    try {
+      if (target === 'all' || target === 'combos') {
+        const nextTheme: StorefrontTheme =
+          target === 'all'
+            ? { ...themeForm, category_all_label: clean }
+            : { ...themeForm, category_combos_label: clean }
+        setThemeForm(nextTheme)
+        await apiFetch<StorefrontTheme>('/api/admin/company/theme', {
+          method: 'PUT',
+          body: JSON.stringify({ ...nextTheme, featured_mode: 'manual' }),
+        })
+        qc.invalidateQueries({ queryKey: ['admin-company-theme'] })
+        broadcastStorefrontSync()
+        showToast('Nome atualizado no cardápio!')
+      } else if (target.startsWith('cat:')) {
+        if (!clean) {
+          showToast('Informe um nome para a categoria.')
+          return
+        }
+        const catId = Number(target.slice(4))
+        const existing = categories.find((c) => c.cat_id === catId)
+        if (!existing) return
+        await apiFetch(`/api/admin/categories/${catId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            cat_descr: clean,
+            cat_disponivel: existing.cat_disponivel,
+            cat_prioridade: existing.cat_prioridade,
+            show_img: existing.show_img,
+            display_mode: existing.display_mode || 'default',
+            is_combo_cat: existing.is_combo_cat || 0,
+            cat_img: existing.cat_img || '',
+          }),
+        })
+        qc.invalidateQueries({ queryKey: ['admin-categories'] })
+        broadcastStorefrontSync()
+        showToast('Nome da categoria atualizado!')
+      }
+      setEditingCatKey(null)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao renomear categoria')
+    } finally {
+      setSavingCatLabel(false)
     }
   }
 
@@ -1302,10 +1355,10 @@ export function CompanyPage() {
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="text-xs font-extrabold text-slate-800">
-                            Fotos dos Círculos das Categorias
+                            Círculos das Categorias (Foto e Nome)
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            Clique em qualquer círculo para trocar a foto. Sem foto própria, usa a 1ª foto da categoria.
+                            Sincronizado automaticamente com as categorias do seu Cardápio. Clique na foto para trocar ou no nome para editar.
                           </div>
                         </div>
                       </div>
@@ -1313,7 +1366,7 @@ export function CompanyPage() {
                         {[
                           {
                             key: 'all',
-                            label: 'Todos',
+                            label: themeForm.category_all_label?.trim() || 'Todos',
                             customImg: themeForm.category_all_img || '',
                             previewImg:
                               resolveThumbUrl(themeForm.category_all_img) ||
@@ -1324,7 +1377,7 @@ export function CompanyPage() {
                             ? [
                                 {
                                   key: 'combos',
-                                  label: 'Combos',
+                                  label: themeForm.category_combos_label?.trim() || 'Combos',
                                   customImg: themeForm.category_combos_img || '',
                                   previewImg:
                                     resolveThumbUrl(themeForm.category_combos_img) ||
@@ -1349,10 +1402,11 @@ export function CompanyPage() {
                           })),
                         ].map((item) => {
                           const isBusy = uploadingCatPhotoKey === item.key
+                          const isEditingName = editingCatKey === item.key
                           return (
                             <div
                               key={item.key}
-                              className="relative flex flex-col items-center gap-1.5 w-[76px] shrink-0"
+                              className="relative flex flex-col items-center gap-1.5 w-[92px] shrink-0"
                             >
                               <button
                                 type="button"
@@ -1389,14 +1443,64 @@ export function CompanyPage() {
                                   type="button"
                                   onClick={() => applyCategoryCirclePhoto(item.key, '')}
                                   title="Voltar para foto automática"
-                                  className="absolute -top-0.5 right-1 w-4.5 h-4.5 rounded-full bg-slate-900 text-white hover:bg-rose-600 flex items-center justify-center shadow cursor-pointer"
+                                  className="absolute -top-0.5 right-2.5 w-4.5 h-4.5 rounded-full bg-slate-900 text-white hover:bg-rose-600 flex items-center justify-center shadow cursor-pointer"
                                 >
                                   <X className="w-2.5 h-2.5" />
                                 </button>
                               )}
-                              <span className="text-[10px] font-semibold text-slate-600 text-center leading-tight line-clamp-2 w-full">
-                                {item.label}
-                              </span>
+                              {isEditingName ? (
+                                <div className="w-full flex flex-col items-center gap-1">
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={editingCatLabel}
+                                    onChange={(e) => setEditingCatLabel(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault()
+                                        saveCategoryCircleLabel(item.key, editingCatLabel)
+                                      } else if (e.key === 'Escape') {
+                                        setEditingCatKey(null)
+                                      }
+                                    }}
+                                    className="w-full px-1.5 py-0.5 text-[10px] font-bold text-center rounded-md border border-rose-400 bg-white focus:outline-none"
+                                  />
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={savingCatLabel}
+                                      onClick={() =>
+                                        saveCategoryCircleLabel(item.key, editingCatLabel)
+                                      }
+                                      className="p-0.5 rounded bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                                      title="Salvar nome"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingCatKey(null)}
+                                      className="p-0.5 rounded bg-slate-200 text-slate-600 hover:bg-slate-300 cursor-pointer"
+                                      title="Cancelar"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCatKey(item.key)
+                                    setEditingCatLabel(item.label)
+                                  }}
+                                  title="Clique para editar o nome"
+                                  className="group/lbl inline-flex items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-600 hover:text-rose-600 text-center leading-tight w-full cursor-pointer"
+                                >
+                                  <span className="line-clamp-2">{item.label}</span>
+                                  <Pencil className="w-2.5 h-2.5 shrink-0 opacity-40 group-hover/lbl:opacity-100" />
+                                </button>
+                              )}
                             </div>
                           )
                         })}
