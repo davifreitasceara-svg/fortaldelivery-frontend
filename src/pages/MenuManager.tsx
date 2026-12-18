@@ -463,6 +463,7 @@ export function MenuManager() {
         display_mode?: 'default' | 'carousel'
         is_combo_cat?: number
         cat_emoji?: string
+        cat_img?: string
       }
     }) =>
       apiFetch(`/api/admin/categories/${id}/toggle`, {
@@ -471,6 +472,13 @@ export function MenuManager() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-categories'] })
+      try {
+        const ch = new BroadcastChannel('fortal-live-sync')
+        ch.postMessage({ type: 'storefront-updated' })
+        ch.close()
+      } catch {
+        // ignore
+      }
       notify('Categoria atualizada!')
     },
     onError: (e: Error) => notify(e.message, 'err'),
@@ -2154,6 +2162,82 @@ export function MenuManager() {
                     ? 'Modo Combos'
                     : 'Virar Combos'}
                 </button>
+                <div className="relative flex items-center gap-1">
+                  <label
+                    title="Trocar foto do círculo desta categoria no cardápio"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {selectedCategoryObj.cat_img ? (
+                      <img
+                        src={
+                          selectedCategoryObj.cat_img.startsWith('http') ||
+                          selectedCategoryObj.cat_img.startsWith('/')
+                            ? selectedCategoryObj.cat_img
+                            : `/uploads/${selectedCategoryObj.cat_img}`
+                        }
+                        alt=""
+                        className="w-4 h-4 rounded-full object-cover"
+                      />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>Foto</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (!file) return
+                        if (file.size > 5 * 1024 * 1024) {
+                          notify('A imagem deve ter no máximo 5MB', 'err')
+                          return
+                        }
+                        try {
+                          const dataUrl = await new Promise<string>((resolve, reject) => {
+                            const reader = new FileReader()
+                            reader.onload = () => resolve(String(reader.result || ''))
+                            reader.onerror = () =>
+                              reject(new Error('Não foi possível ler a imagem'))
+                            reader.readAsDataURL(file)
+                          })
+                          const up = await apiFetch<{ ok: boolean; url: string }>(
+                            '/api/admin/products/upload-image',
+                            {
+                              method: 'POST',
+                              body: JSON.stringify({ data_url: dataUrl }),
+                            },
+                          )
+                          toggleCategoryMut.mutate({
+                            id: selectedCategoryObj.cat_id,
+                            payload: { cat_img: up.url || '' },
+                          })
+                        } catch (err) {
+                          notify(
+                            err instanceof Error ? err.message : 'Erro ao enviar foto',
+                            'err',
+                          )
+                        }
+                      }}
+                    />
+                  </label>
+                  {selectedCategoryObj.cat_img && (
+                    <button
+                      type="button"
+                      title="Remover foto personalizada (voltar para automático)"
+                      onClick={() =>
+                        toggleCategoryMut.mutate({
+                          id: selectedCategoryObj.cat_id,
+                          payload: { cat_img: '' },
+                        })
+                      }
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <button
                     type="button"

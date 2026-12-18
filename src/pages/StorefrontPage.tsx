@@ -1911,7 +1911,7 @@ function MobileStorefrontView() {
                 key: 'all',
                 label: 'Todos',
                 active: activeCat === null,
-                img: storeLogoThumb,
+                img: resolveCatThumb(theme.category_all_img) || storeLogoThumb,
                 emoji: '🍽️',
                 onClick: () => setActiveCat(null),
               },
@@ -1933,7 +1933,7 @@ function MobileStorefrontView() {
                 key: 'combos',
                 label: segmentCfg.combosSectionTitle,
                 active: activeCat === 'combos',
-                img: firstComboImg,
+                img: resolveCatThumb(theme.category_combos_img) || firstComboImg,
                 emoji: '🎁',
                 onClick: () => setActiveCat('combos'),
               })
@@ -1941,7 +1941,8 @@ function MobileStorefrontView() {
 
             for (const c of publicCategories) {
               const catImg = resolveCatThumb(
-                products.find((p) => p.prd_categoria === c.cat_id && p.prd_img)?.prd_img ||
+                c.cat_img ||
+                  products.find((p) => p.prd_categoria === c.cat_id && p.prd_img)?.prd_img ||
                   (data.combos || []).find((cb) => cb.categoria_id === c.cat_id && cb.img)?.img,
               )
               circleItems.push({
@@ -1983,7 +1984,7 @@ function MobileStorefrontView() {
                       key={item.key}
                       type="button"
                       onClick={item.onClick}
-                      className="group flex flex-col items-center gap-1.5 w-[74px] sm:w-[82px] shrink-0 cursor-pointer focus:outline-none"
+                      className="group flex flex-col items-center gap-1.5 w-[86px] sm:w-[92px] shrink-0 cursor-pointer focus:outline-none"
                     >
                       <div
                         className={`w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full p-[2.5px] transition-all duration-200 ${

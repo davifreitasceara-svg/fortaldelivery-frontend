@@ -164,6 +164,7 @@ export interface Category {
   display_mode?: 'default' | 'carousel'
   is_combo_cat?: number
   cat_emoji?: string
+  cat_img?: string
   prd_count: number
 }
 
@@ -253,6 +254,8 @@ export interface StorefrontTheme {
   surface_mode: 'light' | 'dark'
   card_layout: 'list' | 'grid'
   category_style?: 'circles' | 'tabs'
+  category_all_img?: string
+  category_combos_img?: string
   button_radius: 'rounded' | 'sharp' | 'pill'
   banner_enabled: boolean
   banner_text: string
@@ -283,6 +286,8 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
   surface_mode: 'light',
   card_layout: 'list',
   category_style: 'circles',
+  category_all_img: '',
+  category_combos_img: '',
   button_radius: 'rounded',
   banner_enabled: false,
   banner_text: '',
@@ -458,6 +463,7 @@ export interface Storefront {
     display_mode?: 'default' | 'carousel'
     is_combo_cat?: number
     cat_emoji?: string
+    cat_img?: string
   }>
   products: Array<{
     prd_id: number

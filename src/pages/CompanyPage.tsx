@@ -246,6 +246,9 @@ export function CompanyPage() {
   const [identidadeView, setIdentidadeView] = useState<'vitrine' | 'status'>('vitrine')
   const [statusPreviewStep, setStatusPreviewStep] = useState<1 | 2 | 3 | 4 | 5>(3)
   const [toast, setToast] = useState('')
+  const [uploadingCatPhotoKey, setUploadingCatPhotoKey] = useState<string | null>(null)
+  const catPhotoInputRef = useRef<HTMLInputElement>(null)
+  const catPhotoTargetRef = useRef<string | null>(null)
 
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
@@ -254,6 +257,83 @@ export function CompanyPage() {
   const showToast = (msg: string) => {
     setToast(msg)
     setTimeout(() => setToast(''), 2800)
+  }
+
+  const broadcastStorefrontSync = () => {
+    try {
+      const ch = new BroadcastChannel('fortal-live-sync')
+      ch.postMessage({ type: 'storefront-updated' })
+      ch.close()
+    } catch {
+      // ignore
+    }
+  }
+
+  const resolveThumbUrl = (raw?: string | null) =>
+    raw && raw.trim()
+      ? raw.startsWith('http') || raw.startsWith('/')
+        ? raw
+        : `/uploads/${raw}`
+      : null
+
+  const applyCategoryCirclePhoto = async (target: string, url: string) => {
+    if (target === 'all' || target === 'combos') {
+      const nextTheme: StorefrontTheme =
+        target === 'all'
+          ? { ...themeForm, category_all_img: url }
+          : { ...themeForm, category_combos_img: url }
+      setThemeForm(nextTheme)
+      await apiFetch<StorefrontTheme>('/api/admin/company/theme', {
+        method: 'PUT',
+        body: JSON.stringify({ ...nextTheme, featured_mode: 'manual' }),
+      })
+      qc.invalidateQueries({ queryKey: ['admin-company-theme'] })
+      broadcastStorefrontSync()
+      showToast(url ? 'Foto do círculo atualizada!' : 'Foto restaurada para o padrão!')
+      return
+    }
+    if (target.startsWith('cat:')) {
+      const catId = Number(target.slice(4))
+      await apiFetch(`/api/admin/categories/${catId}/toggle`, {
+        method: 'PATCH',
+        body: JSON.stringify({ cat_img: url }),
+      })
+      qc.invalidateQueries({ queryKey: ['admin-categories'] })
+      broadcastStorefrontSync()
+      showToast(url ? 'Foto da categoria atualizada!' : 'Foto restaurada para automático!')
+    }
+  }
+
+  const handleCatCircleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    const target = catPhotoTargetRef.current
+    e.target.value = ''
+    if (!file || !target) return
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('A imagem deve ter no máximo 5MB.')
+      return
+    }
+    setUploadingCatPhotoKey(target)
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(new Error('Não foi possível ler a imagem'))
+        reader.readAsDataURL(file)
+      })
+      const up = await apiFetch<{ ok: boolean; url: string }>(
+        '/api/admin/products/upload-image',
+        {
+          method: 'POST',
+          body: JSON.stringify({ data_url: dataUrl }),
+        },
+      )
+      await applyCategoryCirclePhoto(target, up.url || '')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao enviar foto')
+    } finally {
+      setUploadingCatPhotoKey(null)
+    }
   }
 
   useEffect(() => {
@@ -1209,6 +1289,120 @@ export function CompanyPage() {
                       )
                     })}
                   </div>
+
+                  {(themeForm.category_style || 'circles') === 'circles' && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2.5">
+                      <input
+                        ref={catPhotoInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleCatCircleFileChange}
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-slate-800">
+                            Fotos dos Círculos das Categorias
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Clique em qualquer círculo para trocar a foto. Sem foto própria, usa a 1ª foto da categoria.
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex gap-3 overflow-x-auto pb-1 pt-1">
+                        {[
+                          {
+                            key: 'all',
+                            label: 'Todos',
+                            customImg: themeForm.category_all_img || '',
+                            previewImg:
+                              resolveThumbUrl(themeForm.category_all_img) ||
+                              resolveThumbUrl(data?.logo),
+                            emoji: '🍽️',
+                          },
+                          ...(combos.some((c) => (c.categoria_id || 0) === 0)
+                            ? [
+                                {
+                                  key: 'combos',
+                                  label: 'Combos',
+                                  customImg: themeForm.category_combos_img || '',
+                                  previewImg:
+                                    resolveThumbUrl(themeForm.category_combos_img) ||
+                                    resolveThumbUrl(
+                                      combos.find((c) => (c.categoria_id || 0) === 0 && c.img)?.img,
+                                    ),
+                                  emoji: '🎁',
+                                },
+                              ]
+                            : []),
+                          ...categories.map((c) => ({
+                            key: `cat:${c.cat_id}`,
+                            label: c.cat_descr,
+                            customImg: c.cat_img || '',
+                            previewImg: resolveThumbUrl(
+                              c.cat_img ||
+                                products.find((p) => p.prd_categoria === c.cat_id && p.prd_img)
+                                  ?.prd_img ||
+                                combos.find((cb) => cb.categoria_id === c.cat_id && cb.img)?.img,
+                            ),
+                            emoji: c.cat_emoji || '🍴',
+                          })),
+                        ].map((item) => {
+                          const isBusy = uploadingCatPhotoKey === item.key
+                          return (
+                            <div
+                              key={item.key}
+                              className="relative flex flex-col items-center gap-1.5 w-[76px] shrink-0"
+                            >
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  catPhotoTargetRef.current = item.key
+                                  catPhotoInputRef.current?.click()
+                                }}
+                                title={`Trocar foto de ${item.label}`}
+                                className="group relative w-14 h-14 rounded-full p-[2px] bg-slate-200 hover:bg-rose-400 transition cursor-pointer disabled:opacity-50"
+                              >
+                                <div className="w-full h-full rounded-full overflow-hidden bg-white border-2 border-white flex items-center justify-center">
+                                  {item.previewImg ? (
+                                    <img
+                                      src={item.previewImg}
+                                      alt={item.label}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <span className="text-xl">{item.emoji}</span>
+                                  )}
+                                </div>
+                                <span className="absolute inset-0 rounded-full bg-slate-950/45 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white">
+                                  <Camera className="w-4 h-4" />
+                                </span>
+                                {isBusy && (
+                                  <span className="absolute inset-0 rounded-full bg-slate-950/60 flex items-center justify-center text-[10px] font-bold text-white">
+                                    ...
+                                  </span>
+                                )}
+                              </button>
+                              {item.customImg && !isBusy && (
+                                <button
+                                  type="button"
+                                  onClick={() => applyCategoryCirclePhoto(item.key, '')}
+                                  title="Voltar para foto automática"
+                                  className="absolute -top-0.5 right-1 w-4.5 h-4.5 rounded-full bg-slate-900 text-white hover:bg-rose-600 flex items-center justify-center shadow cursor-pointer"
+                                >
+                                  <X className="w-2.5 h-2.5" />
+                                </button>
+                              )}
+                              <span className="text-[10px] font-semibold text-slate-600 text-center leading-tight line-clamp-2 w-full">
+                                {item.label}
+                              </span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* 3. Faixa Promocional / Aviso no Topo */}
