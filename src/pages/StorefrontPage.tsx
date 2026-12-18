@@ -1871,6 +1871,172 @@ function MobileStorefrontView() {
             </div>
           )}
 
+          {(theme.category_style || 'circles') === 'circles' ? (() => {
+            const resolveCatThumb = (raw?: string | null) =>
+              raw && raw.trim()
+                ? raw.startsWith('http') || raw.startsWith('/')
+                  ? raw
+                  : `/uploads/${raw}`
+                : null
+
+            const hasPromos = products.some(
+              (p) => (p.prd_preco_promo || 0) > 0 && (p.prd_preco_promo || 0) < p.prd_preco,
+            )
+            const firstPromoImg = resolveCatThumb(
+              products.find(
+                (p) =>
+                  (p.prd_preco_promo || 0) > 0 &&
+                  (p.prd_preco_promo || 0) < p.prd_preco &&
+                  p.prd_img,
+              )?.prd_img,
+            )
+            const standaloneCombos = (data.combos || []).filter((c) => (c.categoria_id || 0) === 0)
+            const firstComboImg = resolveCatThumb(
+              standaloneCombos.find((c) => c.img)?.img ||
+                products.find((p) => p.prd_img)?.prd_img,
+            )
+            const storeLogoThumb = resolveCatThumb(store.logo)
+
+            type CircleCatItem = {
+              key: string
+              label: string
+              active: boolean
+              img: string | null
+              emoji: string
+              onClick: () => void
+            }
+
+            const circleItems: CircleCatItem[] = [
+              {
+                key: 'all',
+                label: 'Todos',
+                active: activeCat === null,
+                img: storeLogoThumb,
+                emoji: '🍽️',
+                onClick: () => setActiveCat(null),
+              },
+            ]
+
+            if (hasPromos) {
+              circleItems.push({
+                key: 'promos',
+                label: 'Promoções',
+                active: activeCat === 'promos',
+                img: firstPromoImg,
+                emoji: '🔥',
+                onClick: () => setActiveCat('promos'),
+              })
+            }
+
+            if (standaloneCombos.length > 0) {
+              circleItems.push({
+                key: 'combos',
+                label: segmentCfg.combosSectionTitle,
+                active: activeCat === 'combos',
+                img: firstComboImg,
+                emoji: '🎁',
+                onClick: () => setActiveCat('combos'),
+              })
+            }
+
+            for (const c of publicCategories) {
+              const catImg = resolveCatThumb(
+                products.find((p) => p.prd_categoria === c.cat_id && p.prd_img)?.prd_img ||
+                  (data.combos || []).find((cb) => cb.categoria_id === c.cat_id && cb.img)?.img,
+              )
+              circleItems.push({
+                key: `cat-${c.cat_id}`,
+                label: c.cat_descr,
+                active: activeCat === c.cat_id,
+                img: catImg,
+                emoji: c.cat_emoji || '🍴',
+                onClick: () => setActiveCat(c.cat_id),
+              })
+            }
+
+            return (
+              <div className="py-2 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`font-display text-sm font-extrabold tracking-tight ${
+                      isDark ? 'text-white' : 'text-slate-800'
+                    }`}
+                  >
+                    Categorias
+                  </span>
+                  {activeCat !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveCat(null)}
+                      className="text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:underline transition"
+                      style={{ color: accent }}
+                    >
+                      <span>Ver todas</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-4 overflow-x-auto pb-1 pt-0.5 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {circleItems.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={item.onClick}
+                      className="group flex flex-col items-center gap-1.5 w-[74px] sm:w-[82px] shrink-0 cursor-pointer focus:outline-none"
+                    >
+                      <div
+                        className={`w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full p-[2.5px] transition-all duration-200 ${
+                          item.active
+                            ? 'scale-[1.03] shadow-md'
+                            : isDark
+                              ? 'bg-neutral-800 hover:bg-neutral-700'
+                              : 'bg-slate-200/80 hover:bg-slate-300/80 shadow-xs'
+                        }`}
+                        style={
+                          item.active
+                            ? {
+                                background: `linear-gradient(135deg, ${accent}, #f97316)`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <div
+                          className={`w-full h-full rounded-full overflow-hidden flex items-center justify-center border-2 ${
+                            isDark
+                              ? 'border-slate-950 bg-neutral-900'
+                              : 'border-white bg-slate-100'
+                          }`}
+                        >
+                          {item.img ? (
+                            <img
+                              src={item.img}
+                              alt={item.label}
+                              className="w-full h-full object-cover group-hover:scale-108 transition duration-300"
+                            />
+                          ) : (
+                            <span className="text-2xl select-none">{item.emoji}</span>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[11px] leading-tight text-center line-clamp-2 w-full transition ${
+                          item.active
+                            ? 'font-extrabold'
+                            : isDark
+                              ? 'font-medium text-neutral-400 group-hover:text-white'
+                              : 'font-medium text-slate-600 group-hover:text-slate-900'
+                        }`}
+                        style={item.active ? { color: accent } : undefined}
+                      >
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })() : (
           <div className="flex gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               onClick={() => setActiveCat(null)}
@@ -1951,6 +2117,7 @@ function MobileStorefrontView() {
               </button>
             ))}
           </div>
+          )}
         </div>
       </div>
 

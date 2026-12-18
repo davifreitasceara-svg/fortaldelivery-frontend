@@ -1178,6 +1178,39 @@ export function CompanyPage() {
                   </div>
                 </div>
 
+                {/* Estilo das Categorias no Cardápio (Círculos com Foto vs Abas Clássicas) */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Estilo das Categorias no Cardápio
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
+                    {(
+                      [
+                        { id: 'circles', label: '⭕ Círculos com Foto (Visual)' },
+                        { id: 'tabs', label: '📑 Abas Clássicas (Texto)' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (themeForm.category_style || 'circles') === opt.id
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setThemeForm((t) => ({ ...t, category_style: opt.id }))
+                          }
+                          className={`py-2 px-2.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            active
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
                 {/* 3. Faixa Promocional / Aviso no Topo */}
                 <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3">
                   <div className="flex items-center justify-between gap-3">

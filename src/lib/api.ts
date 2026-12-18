@@ -252,6 +252,7 @@ export interface StorefrontTheme {
   primary_color: string
   surface_mode: 'light' | 'dark'
   card_layout: 'list' | 'grid'
+  category_style?: 'circles' | 'tabs'
   button_radius: 'rounded' | 'sharp' | 'pill'
   banner_enabled: boolean
   banner_text: string
@@ -281,6 +282,7 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
   primary_color: '#bd1826',
   surface_mode: 'light',
   card_layout: 'list',
+  category_style: 'circles',
   button_radius: 'rounded',
   banner_enabled: false,
   banner_text: '',
