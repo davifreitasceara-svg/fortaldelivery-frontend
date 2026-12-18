@@ -1362,7 +1362,7 @@ export function CompanyPage() {
                           </div>
                         </div>
                       </div>
-                      <div className="flex gap-3 overflow-x-auto pb-1 pt-1">
+                      <div className="flex flex-wrap gap-3 pb-1 pt-1">
                         {[
                           {
                             key: 'all',
@@ -1388,7 +1388,9 @@ export function CompanyPage() {
                                 },
                               ]
                             : []),
-                          ...categories.map((c) => ({
+                          ...categories
+                            .filter((c) => c.cat_disponivel === 1)
+                            .map((c) => ({
                             key: `cat:${c.cat_id}`,
                             label: c.cat_descr,
                             customImg: c.cat_img || '',

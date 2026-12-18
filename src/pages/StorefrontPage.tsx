@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
@@ -233,6 +233,8 @@ function MobileStorefrontView() {
     cupom: string
     percent_bps: number
   } | null>(null)
+  const [showAllCatsGrid, setShowAllCatsGrid] = useState(false)
+  const catCarouselRef = useRef<HTMLDivElement>(null)
   const [couponError, setCouponError] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
 
@@ -1965,26 +1967,75 @@ function MobileStorefrontView() {
                   >
                     Categorias
                   </span>
-                  {activeCat !== null && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveCat(null)}
-                      className="text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:underline transition"
-                      style={{ color: accent }}
-                    >
-                      <span>Ver todas</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {!showAllCatsGrid && circleItems.length > 3 && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            catCarouselRef.current?.scrollBy({ left: -220, behavior: 'smooth' })
+                          }
+                          aria-label="Rolar categorias para a esquerda"
+                          className={`w-6 h-6 rounded-full border flex items-center justify-center transition cursor-pointer ${
+                            isDark
+                              ? 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            catCarouselRef.current?.scrollBy({ left: 220, behavior: 'smooth' })
+                          }
+                          aria-label="Rolar categorias para a direita"
+                          className={`w-6 h-6 rounded-full border flex items-center justify-center transition cursor-pointer ${
+                            isDark
+                              ? 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                    {circleItems.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllCatsGrid((v) => !v)}
+                        className="text-xs font-bold inline-flex items-center gap-0.5 cursor-pointer hover:underline transition"
+                        style={{ color: accent }}
+                      >
+                        <span>{showAllCatsGrid ? 'Recolher' : 'Ver todas'}</span>
+                        {!showAllCatsGrid && <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex gap-4 overflow-x-auto pb-1 pt-0.5 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div
+                  ref={catCarouselRef}
+                  onWheel={(e) => {
+                    if (!showAllCatsGrid && catCarouselRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                      catCarouselRef.current.scrollLeft += e.deltaY
+                    }
+                  }}
+                  className={
+                    showAllCatsGrid
+                      ? 'flex flex-wrap gap-x-3 gap-y-3.5 pb-1 pt-0.5 px-0.5'
+                      : 'flex gap-3.5 overflow-x-auto pb-1 pt-0.5 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+                  }
+                >
                   {circleItems.map((item) => (
                     <button
                       key={item.key}
                       type="button"
-                      onClick={item.onClick}
-                      className="group flex flex-col items-center gap-1.5 w-[86px] sm:w-[92px] shrink-0 cursor-pointer focus:outline-none"
+                      onClick={() => {
+                        item.onClick()
+                        if (showAllCatsGrid) setShowAllCatsGrid(false)
+                      }}
+                      className="group flex flex-col items-center gap-1.5 w-[84px] sm:w-[90px] shrink-0 cursor-pointer focus:outline-none"
                     >
                       <div
                         className={`w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full p-[2.5px] transition-all duration-200 ${
