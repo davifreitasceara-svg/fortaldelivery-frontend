@@ -1,0 +1,436 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Scrollbar moderna e discreta */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+.map-number-label {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  font-size: 12px !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9) !important;
+  pointer-events: none;
+}
+
+.leaflet-tooltip-pane .map-number-label::before {
+  display: none !important;
+}
+
+/* Micro-animações sutis nos ícones dos cards de pedido */
+@keyframes iconPinBounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-3px) scale(1.08); }
+  70% { transform: translateY(1px); }
+}
+
+@keyframes iconCoinFlip {
+  0% { transform: rotateY(0deg) scale(1); }
+  50% { transform: rotateY(180deg) scale(1.12); }
+  100% { transform: rotateY(360deg) scale(1); }
+}
+
+@keyframes iconWriteWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-14deg) translate(-1px, 1px); }
+  60% { transform: rotate(10deg) translate(1px, -1px); }
+}
+
+@keyframes iconPrintBuzz {
+  0%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-2px); }
+  60% { transform: translateY(1.5px); }
+}
+
+@keyframes iconPop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.2) rotate(-6deg); }
+}
+
+@keyframes iconTruckDrive {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  35% { transform: translateX(4px) rotate(-3deg); }
+  70% { transform: translateX(-1px) rotate(1deg); }
+}
+
+@keyframes iconBagSwing {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-10deg) scale(1.08); }
+  65% { transform: rotate(8deg) scale(1.06); }
+}
+
+@keyframes iconDownloadDrop {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(3px) scale(1.08); }
+  75% { transform: translateY(-1px); }
+}
+
+@keyframes iconEyeBlink {
+  0%, 100% { transform: scaleY(1) scale(1); }
+  40% { transform: scaleY(0.25) scale(1.1); }
+  75% { transform: scaleY(1.12) scale(1.12); }
+}
+
+@keyframes iconSpinOnce {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(-360deg); }
+}
+
+@keyframes iconChartRise {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-3px) scale(1.12); }
+}
+
+.group:hover .anim-pin {
+  animation: iconPinBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .anim-coin {
+  animation: iconCoinFlip 0.55s ease-in-out;
+}
+.group:hover .anim-write {
+  animation: iconWriteWiggle 0.45s ease-in-out;
+}
+.group:hover .anim-print {
+  animation: iconPrintBuzz 0.38s ease-in-out;
+}
+.group:hover .anim-pop {
+  animation: iconPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .anim-truck {
+  animation: iconTruckDrive 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .anim-bag {
+  animation: iconBagSwing 0.48s ease-in-out;
+}
+.group:hover .anim-download {
+  animation: iconDownloadDrop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .anim-eye {
+  animation: iconEyeBlink 0.42s ease-in-out;
+}
+.group:hover .anim-spin {
+  animation: iconSpinOnce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .anim-chart {
+  animation: iconChartRise 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.anim-fly {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .anim-fly {
+  transform: translate(2.5px, -2.5px) scale(1.08);
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-fade-in {
+  animation: fadeSlideIn 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .anim-pin,
+  .group:hover .anim-coin,
+  .group:hover .anim-write,
+  .group:hover .anim-print,
+  .group:hover .anim-pop,
+  .group:hover .anim-fly {
+    animation: none;
+    transform: none;
+  }
+}
+
+/* ==================== MODO ESCURO DO PAINEL ADMIN ==================== */
+html.admin-dark body {
+  background-color: #0b0f17;
+  color: #f1f5f9;
+}
+
+html.admin-dark .admin-shell {
+  background-color: #0b0f17 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Superfícies principais (sidebar, cards, modais, drawers, colunas Kanban) */
+html.admin-dark .admin-shell :where([class~="bg-white"], [class*="bg-white/"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #111827 !important;
+}
+html.admin-dark .admin-shell :where(header[class*="bg-white/"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: rgba(17, 24, 39, 0.9) !important;
+}
+html.admin-dark .admin-shell :where([class~="bg-slate-50"], [class*="bg-slate-50/"], [class~="bg-[#F8FAFC]"], [class~="bg-gray-50"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #151e2e !important;
+}
+html.admin-dark .admin-shell :where([class~="bg-slate-100"], [class*="bg-slate-100/"], [class~="bg-gray-100"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #1a2436 !important;
+}
+html.admin-dark .admin-shell :where([class~="bg-slate-200"], [class*="bg-slate-200/"], [class~="bg-slate-300"], [class*="bg-slate-300/"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #1e293b !important;
+}
+html.admin-dark .admin-shell :where(.hover\:bg-slate-50:hover, .hover\:bg-slate-100:hover):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #243249 !important;
+}
+html.admin-dark .admin-shell :where(.hover\:bg-slate-200:hover):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #2c3c56 !important;
+}
+
+/* Bordas */
+html.admin-dark .admin-shell :where([class~="border-slate-100"], [class*="border-slate-100/"], [class~="border-slate-200"], [class*="border-slate-200/"], [class~="border-slate-300"], [class*="border-slate-300/"], [class~="border-gray-200"]):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: #263348 !important;
+}
+html.admin-dark .admin-shell :where(.divide-slate-100 > :not(:first-child), .divide-slate-200 > :not(:first-child)):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: #263348 !important;
+}
+
+/* Tipografia */
+html.admin-dark .admin-shell :where(.text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800):not(.preview-isolated):not(.preview-isolated *) {
+  color: #f8fafc !important;
+}
+html.admin-dark .admin-shell :where(.text-slate-700, .text-gray-700):not(.preview-isolated):not(.preview-isolated *) {
+  color: #e2e8f0 !important;
+}
+html.admin-dark .admin-shell :where(.text-slate-600, .text-gray-600):not(.preview-isolated):not(.preview-isolated *) {
+  color: #cbd5e1 !important;
+}
+html.admin-dark .admin-shell :where(.text-slate-500, .text-gray-500):not(.preview-isolated):not(.preview-isolated *) {
+  color: #94a3b8 !important;
+}
+html.admin-dark .admin-shell :where(.text-slate-400, .text-gray-400):not(.preview-isolated):not(.preview-isolated *) {
+  color: #64748b !important;
+}
+
+/* Inputs, selects e textareas */
+html.admin-dark .admin-shell :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #0f172a !important;
+  border-color: #2d3b52 !important;
+  color: #f8fafc !important;
+}
+html.admin-dark .admin-shell :where(input, select, textarea)::placeholder {
+  color: #64748b !important;
+}
+
+/* Cabeçalhos coloridos (Kanban, badges, alertas) com alto contraste no escuro */
+html.admin-dark .admin-shell :where([class~="bg-emerald-50"], [class*="bg-emerald-50/"], [class~="bg-emerald-100"], [class*="bg-emerald-100/"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+html.admin-dark .admin-shell :where(.text-emerald-700, .text-emerald-800, .text-emerald-900):not(.preview-isolated):not(.preview-isolated *) {
+  color: #6ee7b7 !important;
+}
+html.admin-dark .admin-shell :where([class~="border-emerald-200"], [class*="border-emerald-200/"], [class~="border-emerald-300"]):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html.admin-dark .admin-shell :where([class~="bg-rose-50"], [class*="bg-rose-50/"], [class~="bg-rose-100"], [class*="bg-rose-100/"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+html.admin-dark .admin-shell :where(.text-rose-600, .text-rose-700, .text-rose-800):not(.preview-isolated):not(.preview-isolated *) {
+  color: #fda4af !important;
+}
+html.admin-dark .admin-shell :where([class~="border-rose-200"], [class*="border-rose-200/"], [class~="border-rose-300"]):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: rgba(244, 63, 94, 0.3) !important;
+}
+
+html.admin-dark .admin-shell :where([class~="bg-amber-50"], [class*="bg-amber-50/"], [class~="bg-amber-100"], [class*="bg-amber-100/"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+html.admin-dark .admin-shell :where(.text-amber-700, .text-amber-800, .text-amber-900):not(.preview-isolated):not(.preview-isolated *) {
+  color: #fcd34d !important;
+}
+html.admin-dark .admin-shell :where([class~="border-amber-200"], [class*="border-amber-200/"], [class~="border-amber-300"]):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+html.admin-dark .admin-shell :where([class~="bg-sky-50"], [class*="bg-sky-50/"], [class~="bg-sky-100"], [class*="bg-sky-100/"], [class~="bg-blue-50"], [class*="bg-blue-50/"], [class~="bg-blue-100"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: rgba(14, 165, 233, 0.14) !important;
+}
+html.admin-dark .admin-shell :where(.text-sky-700, .text-sky-800, .text-blue-700, .text-blue-800):not(.preview-isolated):not(.preview-isolated *) {
+  color: #7dd3fc !important;
+}
+html.admin-dark .admin-shell :where([class~="border-sky-200"], [class*="border-sky-200/"], [class~="border-blue-200"], [class*="border-blue-200/"]):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: rgba(14, 165, 233, 0.3) !important;
+}
+
+html.admin-dark .admin-shell :where([class~="bg-indigo-50"], [class*="bg-indigo-50/"], [class~="bg-indigo-100"], [class*="bg-indigo-100/"], [class~="bg-violet-50"], [class*="bg-violet-50/"], [class~="bg-violet-100"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+}
+html.admin-dark .admin-shell :where(.text-indigo-700, .text-indigo-800, .text-violet-700, .text-violet-800):not(.preview-isolated):not(.preview-isolated *) {
+  color: #a5b4fc !important;
+}
+html.admin-dark .admin-shell :where([class~="border-indigo-200"], [class*="border-indigo-200/"], [class~="border-violet-200"], [class*="border-violet-200/"]):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: rgba(99, 102, 241, 0.32) !important;
+}
+
+html.admin-dark .admin-shell :where([class~="bg-orange-50"], [class*="bg-orange-50/"], [class~="bg-orange-100"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: rgba(249, 115, 22, 0.14) !important;
+}
+html.admin-dark .admin-shell :where(.text-orange-600, .text-orange-700, .text-orange-800):not(.preview-isolated):not(.preview-isolated *) {
+  color: #fdba74 !important;
+}
+html.admin-dark .admin-shell :where([class~="border-orange-200"], [class*="border-orange-200/"]):not(.preview-isolated):not(.preview-isolated *) {
+  border-color: rgba(249, 115, 22, 0.3) !important;
+}
+
+/* Mantém botões com texto branco sempre legíveis */
+html.admin-dark .admin-shell :where(.bg-rose-600, .bg-emerald-600, .bg-orange-500, .bg-sky-600, .bg-indigo-600):not(.preview-isolated):not(.preview-isolated *) {
+  color: #ffffff !important;
+}
+html.admin-dark .admin-shell :where([class~="bg-slate-900"]):not(.preview-isolated):not(.preview-isolated *) {
+  background-color: #25334a !important;
+  border-color: #364766 !important;
+  color: #ffffff !important;
+}
+
+/* Wordmark da logo nítido no escuro */
+html.admin-dark .admin-shell img[src*="logo_color.png"] {
+  filter: brightness(0) invert(1);
+}
+
+/* ==================== FORTALDELIVERY SIGNATURE ANIMATION ==================== */
+@keyframes fortalScooterCruise {
+  0%, 100% { transform: translateY(0px) rotate(-1deg); }
+  50% { transform: translateY(-3.5px) rotate(1.5deg); }
+}
+
+@keyframes fortalScooterZoom {
+  0% { transform: translateX(0) scale(1) rotate(0deg); opacity: 1; }
+  25% { transform: translateX(-10px) scale(1.04) rotate(-4deg); opacity: 1; }
+  100% { transform: translateX(190px) scale(0.95) rotate(-2deg); opacity: 0; }
+}
+
+@keyframes fortalRoadScroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-40px, 0, 0); }
+}
+
+@keyframes fortalSpeedStreak {
+  0% { transform: translate3d(80px, 0, 0); opacity: 0; }
+  25% { opacity: 0.7; }
+  100% { transform: translate3d(-220px, 0, 0); opacity: 0; }
+}
+
+@keyframes fortalUnlockPop {
+  0% { transform: scale(0.75) translateY(10px); opacity: 0; }
+  65% { transform: scale(1.04) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes fortalRingWave {
+  0% { transform: scale(0.7); opacity: 0.8; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+@keyframes fortalWheelSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes fortalCityScroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes fortalPuff {
+  0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0.85; }
+  100% { transform: translate3d(-28px, -8px, 0) scale(1.6); opacity: 0; }
+}
+
+@keyframes fortalShadowPulse {
+  0%, 100% { transform: scaleX(1); opacity: 0.35; }
+  50% { transform: scaleX(0.88); opacity: 0.24; }
+}
+
+@keyframes fortalSparkle {
+  0%, 100% { transform: scale(0.4) rotate(0deg); opacity: 0.25; }
+  50% { transform: scale(1.15) rotate(45deg); opacity: 1; }
+}
+
+.fortal-scooter-cruise {
+  will-change: transform;
+  animation: fortalScooterCruise 1.2s ease-in-out infinite;
+}
+
+.fortal-scooter-zoom {
+  will-change: transform;
+  animation: fortalScooterZoom 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fortal-road-scroll {
+  will-change: transform;
+  animation: fortalRoadScroll 0.42s linear infinite;
+}
+
+.fortal-speed-streak {
+  will-change: transform;
+  animation: fortalSpeedStreak 1.15s linear infinite;
+}
+
+.fortal-unlock-pop {
+  animation: fortalUnlockPop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.fortal-ring-wave {
+  animation: fortalRingWave 1.3s ease-out infinite;
+}
+
+.fortal-wheel-rear {
+  transform-origin: 38px 54px;
+  animation: fortalWheelSpin 0.8s linear infinite;
+}
+
+.fortal-wheel-front {
+  transform-origin: 102px 54px;
+  animation: fortalWheelSpin 0.8s linear infinite;
+}
+
+.fortal-city-scroll {
+  will-change: transform;
+  animation: fortalCityScroll 14s linear infinite;
+}
+
+.fortal-puff {
+  animation: fortalPuff 0.9s ease-out infinite;
+}
+
+.fortal-shadow-pulse {
+  animation: fortalShadowPulse 1.2s ease-in-out infinite;
+}
+
+.fortal-sparkle {
+  animation: fortalSparkle 1.8s ease-in-out infinite;
+}
