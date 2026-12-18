@@ -77,6 +77,9 @@ interface CashMovement {
 
 interface CashRegisterResponse {
   open_session: CashSession | null
+  closed_today_session?: CashSession | null
+  can_open_today?: boolean
+  user_can_manage?: boolean
   live_summary: LiveCashSummary | null
   movements: CashMovement[]
   history: CashSession[]
@@ -251,6 +254,9 @@ export function CashRegisterPage() {
   })
 
   const openSession = data?.open_session || null
+  const closedToday = data?.closed_today_session || null
+  const canOpenToday = data?.can_open_today ?? (!openSession && !closedToday)
+  const userCanManage = data?.user_can_manage ?? true
   const live = data?.live_summary || null
   const movements = data?.movements || []
   const history = data?.history || []
@@ -397,44 +403,50 @@ export function CashRegisterPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMovValue('')
-                  setMovReason('')
-                  setMovModal('suprimento')
-                }}
-                className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
-              >
-                <ArrowUpCircle className="w-4 h-4" />
-                Suprimento
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMovValue('')
-                  setMovReason('')
-                  setMovModal('sangria')
-                }}
-                className="px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
-              >
-                <ArrowDownCircle className="w-4 h-4" />
-                Sangria
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCountedCashInput(maskMoney(String(live.expected_cash_cents)))
-                  setClosingNotes('')
-                  setCloseModalOpen(true)
-                }}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-md transition"
-              >
-                <Lock className="w-4 h-4" />
-                Fechar Caixa
-              </button>
-            </div>
+            {userCanManage ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMovValue('')
+                    setMovReason('')
+                    setMovModal('suprimento')
+                  }}
+                  className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <ArrowUpCircle className="w-4 h-4" />
+                  Suprimento
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMovValue('')
+                    setMovReason('')
+                    setMovModal('sangria')
+                  }}
+                  className="px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <ArrowDownCircle className="w-4 h-4" />
+                  Sangria
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCountedCashInput(maskMoney(String(live.expected_cash_cents)))
+                    setClosingNotes('')
+                    setCloseModalOpen(true)
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-md transition"
+                >
+                  <Lock className="w-4 h-4" />
+                  Fechar Caixa
+                </button>
+              </div>
+            ) : (
+              <span className="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">
+                🔒 Apenas Admin, Gerente ou Financeiro podem movimentar/fechar o caixa
+              </span>
+            )}
           </div>
 
           {/* 4 KPIs do Turno */}
@@ -598,7 +610,60 @@ export function CashRegisterPage() {
             </div>
           </div>
         </>
-      ) : (
+      ) : closedToday ? (
+        /* Caixa de hoje já foi fechado -> só pode abrir novo amanhã */
+        <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs max-w-xl space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-base font-black text-slate-900">Caixa de hoje encerrado</h2>
+              <p className="text-xs text-slate-500">
+                O expediente de hoje foi fechado em {closedToday.closed_at || '-'} por <b>{closedToday.closed_by}</b>. Um novo caixa poderá ser aberto no início do próximo dia.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div className="text-[10px] font-bold uppercase text-slate-400">Faturamento do dia</div>
+              <div className="text-base font-black text-slate-900 tabular-nums">
+                {formatBRL(closedToday.sales_total_cents)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-bold uppercase text-slate-400">Conferência (Dinheiro)</div>
+              <div className="text-base font-black text-emerald-700 tabular-nums">
+                {formatBRL(closedToday.counted_cash_cents)}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => printClosingReceipt(closedToday, storeName)}
+            className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            Imprimir Comprovante de Fechamento de Hoje
+          </button>
+        </div>
+      ) : !userCanManage ? (
+        <div className="p-6 rounded-3xl bg-white border border-amber-200 shadow-xs max-w-xl space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-black text-slate-900">Aguardando abertura do caixa do dia</h2>
+              <p className="text-xs text-slate-500">
+                Seu perfil não tem permissão para abrir o caixa. Peça ao <b>Administrador</b>, <b>Gerente</b> ou <b>Financeiro</b> para abrir o turno de hoje.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : canOpenToday ? (
         /* Caixa Fechado -> Formulário de Abertura */
         <form
           onSubmit={handleOpenSubmit}
@@ -647,10 +712,10 @@ export function CashRegisterPage() {
             className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-60 transition"
           >
             <Unlock className="w-4 h-4" />
-            {openMut.isPending ? 'Abrindo caixa...' : 'Abrir Caixa Agora'}
+            {openMut.isPending ? 'Abrindo caixa...' : 'Abrir Caixa do Dia Agora'}
           </button>
         </form>
-      )}
+      ) : null}
 
       {/* Histórico de Fechamentos Anteriores */}
       <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-4">

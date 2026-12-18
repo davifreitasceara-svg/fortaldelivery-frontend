@@ -15,6 +15,7 @@ export interface AccessPermissions {
   manage_company: boolean
   manage_settings: boolean
   manage_access: boolean
+  manage_cash_register: boolean
 }
 
 export interface AuthUser {

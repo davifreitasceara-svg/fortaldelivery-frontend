@@ -14,6 +14,7 @@ import {
   ExternalLink,
   History,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Moon,
@@ -170,6 +171,47 @@ export function AdminLayout() {
 
   const qc = useQueryClient()
 
+  // Controle obrigatório de Caixa do Dia (não bloqueia super-admin master)
+  const [quickOpenBalance, setQuickOpenBalance] = useState('0,00')
+  const [quickOpenNotes, setQuickOpenNotes] = useState('')
+  const [quickOpenBusy, setQuickOpenBusy] = useState(false)
+  const [quickOpenErr, setQuickOpenErr] = useState('')
+
+  const { data: cashGateData, refetch: refetchCashGate } = useQuery<{
+    open_session: { id: number; opened_at: string; opened_by: string } | null
+    closed_today_session: { id: number; closed_at?: string | null; closed_by?: string } | null
+    can_open_today: boolean
+    user_can_manage: boolean
+  }>({
+    queryKey: ['admin-cash-register'],
+    queryFn: () => apiFetch('/api/admin/cash-register/current'),
+    enabled: !isMaster,
+    refetchInterval: 30000,
+  })
+
+  const handleQuickOpenCash = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setQuickOpenBusy(true)
+    setQuickOpenErr('')
+    try {
+      const digits = quickOpenBalance.replace(/\D/g, '')
+      await apiFetch('/api/admin/cash-register/open', {
+        method: 'POST',
+        body: JSON.stringify({
+          opening_balance_cents: digits ? Number(digits) : 0,
+          opening_notes: quickOpenNotes.trim(),
+        }),
+      })
+      setQuickOpenBalance('0,00')
+      setQuickOpenNotes('')
+      await qc.invalidateQueries({ queryKey: ['admin-cash-register'] })
+    } catch (err) {
+      setQuickOpenErr(err instanceof Error ? err.message : 'Erro ao abrir caixa')
+    } finally {
+      setQuickOpenBusy(false)
+    }
+  }
+
   const handleLogout = () => {
     clearAuthSession()
     qc.clear()
@@ -239,10 +281,14 @@ export function AdminLayout() {
                   keywords: 'balcao caixa atendente retirada venda',
                   icon: Receipt,
                 },
+              ]
+            : []),
+          ...(hasPermission(user, 'manage_cash_register') || hasPermission(user, 'view_reports')
+            ? [
                 {
                   to: '/admin/caixa',
                   label: 'Fechamento de Caixa',
-                  sub: 'Abertura, sangrias, suprimentos e conferência',
+                  sub: 'Abertura diária, sangrias, suprimentos e conferência',
                   keywords: 'caixa fechamento abertura sangria suprimento gaveta turno',
                   icon: Wallet,
                 },
@@ -896,6 +942,8 @@ export function AdminLayout() {
             if (isMaster) return <Outlet />
             const path = location.pathname
             const isRouteAllowed = () => {
+              if (path.startsWith('/admin/caixa'))
+                return hasPermission(user, 'manage_cash_register') || hasPermission(user, 'view_reports')
               if (path.startsWith('/admin/dashboard')) return hasPermission(user, 'view_dashboard')
               if (path.startsWith('/admin/pedidos') || path.startsWith('/admin/balcao'))
                 return hasPermission(user, 'manage_orders')
@@ -918,7 +966,144 @@ export function AdminLayout() {
               if (path.startsWith('/admin/configuracoes')) return hasPermission(user, 'manage_settings')
               return true
             }
-            if (isRouteAllowed()) return <Outlet />
+            if (isRouteAllowed()) {
+              const cashLocked =
+                !isMaster &&
+                Boolean(cashGateData) &&
+                !cashGateData?.open_session &&
+                !path.startsWith('/admin/caixa') &&
+                !path.startsWith('/admin/acessos')
+
+              const canOpenNow = Boolean(
+                cashGateData?.can_open_today &&
+                  (cashGateData?.user_can_manage || hasPermission(user, 'manage_cash_register')),
+              )
+
+              return (
+                <>
+                  <Outlet />
+                  {cashLocked && (
+                    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
+                      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4 border border-slate-200">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <Lock className="w-6 h-6" />
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-black uppercase tracking-wider text-amber-600">
+                              Bloqueio Operacional Diário
+                            </div>
+                            <h2 className="text-base font-black text-slate-900">
+                              {cashGateData?.closed_today_session
+                                ? 'Caixa de hoje já foi encerrado'
+                                : 'Caixa do dia ainda não foi aberto'}
+                            </h2>
+                          </div>
+                        </div>
+
+                        {cashGateData?.closed_today_session ? (
+                          <div className="space-y-3">
+                            <p className="text-xs text-slate-600 leading-relaxed">
+                              O fechamento de caixa de hoje já foi concluído por{' '}
+                              <b>{cashGateData.closed_today_session.closed_by || 'operador'}</b>. Por segurança, nenhuma operação pode ser realizada até a abertura do caixa no início do próximo dia.
+                            </p>
+                            <div className="flex flex-col gap-2">
+                              <button
+                                type="button"
+                                onClick={() => navigate('/admin/caixa')}
+                                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+                              >
+                                Ver Comprovante de Fechamento
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold cursor-pointer"
+                              >
+                                Sair da conta
+                              </button>
+                            </div>
+                          </div>
+                        ) : canOpenNow ? (
+                          <form onSubmit={handleQuickOpenCash} className="space-y-3">
+                            <p className="text-xs text-slate-600 leading-relaxed">
+                              É obrigatório abrir o caixa no início do dia para liberar os pedidos, mesas e operações do sistema.
+                            </p>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                Fundo de troco inicial (R$)
+                              </label>
+                              <input
+                                autoFocus
+                                value={quickOpenBalance}
+                                onChange={(e) => {
+                                  const d = e.target.value.replace(/\D/g, '')
+                                  setQuickOpenBalance(
+                                    d
+                                      ? (Number(d) / 100).toLocaleString('pt-BR', {
+                                          minimumFractionDigits: 2,
+                                          maximumFractionDigits: 2,
+                                        })
+                                      : '',
+                                  )
+                                }}
+                                placeholder="0,00"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 text-base font-black outline-none tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                Observação (opcional)
+                              </label>
+                              <input
+                                value={quickOpenNotes}
+                                onChange={(e) => setQuickOpenNotes(e.target.value)}
+                                placeholder="Ex: Abertura do dia..."
+                                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs outline-none"
+                              />
+                            </div>
+                            {quickOpenErr && (
+                              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-600">
+                                {quickOpenErr}
+                              </div>
+                            )}
+                            <button
+                              type="submit"
+                              disabled={quickOpenBusy}
+                              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold cursor-pointer shadow-md disabled:opacity-60 transition"
+                            >
+                              {quickOpenBusy ? 'Abrindo caixa...' : 'Abrir Caixa e Liberar Sistema'}
+                            </button>
+                          </form>
+                        ) : (
+                          <div className="space-y-3">
+                            <p className="text-xs text-slate-600 leading-relaxed">
+                              Nenhuma ação no sistema pode ser feita enquanto o caixa de hoje estiver fechado. Peça ao <b>Administrador</b>, <b>Gerente</b> ou <b>Financeiro</b> para abrir o caixa do dia.
+                            </p>
+                            <div className="flex flex-col gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void refetchCashGate()}
+                                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+                              >
+                                Verificar se o caixa já foi aberto
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold cursor-pointer"
+                              >
+                                Trocar de usuário / Sair
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )
+            }
             const firstAllowed = allCommands.find((c) => !c.external)?.to
             if (path.startsWith('/admin/dashboard') && firstAllowed && firstAllowed !== path) {
               setTimeout(() => navigate(firstAllowed, { replace: true }), 0)

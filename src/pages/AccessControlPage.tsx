@@ -66,6 +66,7 @@ const DEFAULT_PERMS: AccessPermissions = {
   manage_company: false,
   manage_settings: false,
   manage_access: false,
+  manage_cash_register: false,
 }
 
 const PERM_GROUPS: Array<{
@@ -98,6 +99,7 @@ const PERM_GROUPS: Array<{
       { key: 'manage_company', label: 'Minha Empresa & Vitrine', desc: 'Editar logo, endereço e aparência da loja' },
       { key: 'manage_settings', label: 'Configurações & Impressoras', desc: 'Horários, fretes, PIX e impressoras' },
       { key: 'manage_access', label: 'Perfis de Acesso & Logs', desc: 'Criar usuários, perfis e ver auditoria' },
+      { key: 'manage_cash_register', label: 'Abrir e Fechar Caixa', desc: 'Autorizado a abrir o caixa no início do dia, lançar sangrias/suprimentos e fechar o turno' },
     ],
   },
 ]
