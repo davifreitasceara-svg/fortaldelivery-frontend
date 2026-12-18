@@ -39,6 +39,7 @@ interface StoreUserDto {
   ativo: number
   kds_sector?: string
   kds_category_ids?: number[]
+  password_plain?: string
 }
 
 interface AuditLogDto {
@@ -204,7 +205,7 @@ export function AccessControlPage() {
     setEditingUser(u)
     setUNome(u.nome)
     setUUsername(u.username)
-    setUPassword('')
+    setUPassword(u.password_plain || '')
     setUProfileId(u.profile_id ?? '')
     setUAtivo(u.ativo)
     setUKdsSector(u.kds_sector || '')
@@ -748,7 +749,7 @@ export function AccessControlPage() {
               </div>
               <div>
                 <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
-                  {editingUser ? 'Nova Senha (deixe vazio para manter)' : 'Senha *'}
+                  Senha *
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
