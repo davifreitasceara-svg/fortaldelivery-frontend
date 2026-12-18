@@ -147,6 +147,7 @@ export function MenuManager() {
   const [newCatIsCombo, setNewCatIsCombo] = useState(false)
   const [newCatOnlyAddon, setNewCatOnlyAddon] = useState(false)
   const [newCatEmoji, setNewCatEmoji] = useState('')
+  const [newCatImg, setNewCatImg] = useState('')
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
   const [editingCatId, setEditingCatId] = useState<number | null>(null)
   const [editingCatName, setEditingCatName] = useState('')
@@ -413,6 +414,7 @@ export function MenuManager() {
           display_mode: newCatDisplayMode,
           is_combo_cat: newCatIsCombo ? 1 : 0,
           cat_emoji: newCatEmoji,
+          cat_img: newCatImg,
         }),
       }),
     onSuccess: (created) => {
@@ -421,6 +423,7 @@ export function MenuManager() {
       setNewCatIsCombo(false)
       setNewCatOnlyAddon(false)
       setNewCatEmoji('')
+      setNewCatImg('')
       setNewCatOpen(false)
       qc.invalidateQueries({ queryKey: ['admin-categories'] })
       if (created?.cat_id) {
@@ -1702,6 +1705,86 @@ export function MenuManager() {
                   >
                     Faixa Carrossel
                   </button>
+                </div>
+              </div>
+
+              {/* Foto do círculo no cardápio (opcional) */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-9 h-9 rounded-full overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0">
+                    {newCatImg ? (
+                      <img
+                        src={
+                          newCatImg.startsWith('http') || newCatImg.startsWith('/')
+                            ? newCatImg
+                            : `/uploads/${newCatImg}`
+                        }
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-sm">{newCatEmoji || '🍴'}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-slate-700 leading-tight">
+                      Foto do círculo (opcional)
+                    </div>
+                    <div className="text-[10px] text-slate-400 leading-tight">
+                      Aparece no topo do cardápio
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <label className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-rose-300 text-[11px] font-bold text-slate-600 cursor-pointer">
+                    {newCatImg ? 'Trocar' : 'Escolher'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (!file) return
+                        if (file.size > 5 * 1024 * 1024) {
+                          notify('A imagem deve ter no máximo 5MB', 'err')
+                          return
+                        }
+                        try {
+                          const dataUrl = await new Promise<string>((resolve, reject) => {
+                            const reader = new FileReader()
+                            reader.onload = () => resolve(String(reader.result || ''))
+                            reader.onerror = () =>
+                              reject(new Error('Não foi possível ler a imagem'))
+                            reader.readAsDataURL(file)
+                          })
+                          const up = await apiFetch<{ ok: boolean; url: string }>(
+                            '/api/admin/products/upload-image',
+                            {
+                              method: 'POST',
+                              body: JSON.stringify({ data_url: dataUrl }),
+                            },
+                          )
+                          setNewCatImg(up.url || '')
+                        } catch (err) {
+                          notify(
+                            err instanceof Error ? err.message : 'Erro ao enviar foto',
+                            'err',
+                          )
+                        }
+                      }}
+                    />
+                  </label>
+                  {newCatImg && (
+                    <button
+                      type="button"
+                      onClick={() => setNewCatImg('')}
+                      className="p-1 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 cursor-pointer"
+                      title="Remover foto"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
               </div>
 

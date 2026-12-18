@@ -111,17 +111,25 @@ export function CatalogPhonePreview({
 
   const activeCategories = useMemo(
     () =>
-      categories.filter(
-        (c) =>
-          c.cat_disponivel === 1 &&
-          !(
-            c.is_combo_cat !== 1 &&
-            /^(bases?\s*(&|e)?\s*cremes?|sabores?\s*(de\s*sorvete)?|acompanhamentos?|frutas?|caldas?\s*(&|e)?\s*coberturas?|coberturas?|adicionais?|toppings?)$/i.test(
-              c.cat_descr.trim(),
-            )
-          ),
-      ),
-    [categories],
+      categories.filter((c) => {
+        if (c.cat_disponivel !== 1) return false
+        if (c.is_combo_cat === 1) return true
+        const name = c.cat_descr.trim()
+        if (/^acompanhamentos?$/i.test(name)) {
+          if (c.cat_emoji === '🥜') return false
+          const catProds = products.filter((p) => p.prd_categoria === c.cat_id)
+          const hasSweetItems = catProds.some((p) =>
+            /(granola|paçoca|leite em pó|leite condensado|confete|ovomaltine|castanha|amendoim|farofa doce|sucrilhos|jujuba|chocoball)/i.test(
+              p.prd_descr,
+            ),
+          )
+          return !hasSweetItems
+        }
+        return !/^(bases?\s*(&|e)?\s*cremes?|sabores?\s*(de\s*sorvete)?|frutas?|caldas?\s*(&|e)?\s*coberturas?|coberturas?|adicionais?|toppings?)$/i.test(
+          name,
+        )
+      }),
+    [categories, products],
   )
 
   const visibleProducts = useMemo(() => {
@@ -627,53 +635,184 @@ export function CatalogPhonePreview({
               </div>
             )}
 
-            {/* Abas de Categorias estilo iFood (underline limpa, sem scrollbar visível) */}
-            <div
-              className={`flex gap-4 overflow-x-auto px-3.5 border-b shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-                isDark ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-neutral-200/80'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedCat('all')}
-                style={
-                  selectedCat === 'all'
-                    ? { color: accent, borderBottomColor: accent }
-                    : undefined
-                }
-                className={`py-2.5 text-[11px] font-semibold whitespace-nowrap border-b-2 transition cursor-pointer ${
-                  selectedCat === 'all'
-                    ? ''
-                    : isDark
-                      ? 'border-transparent text-neutral-400'
-                      : 'border-transparent text-neutral-500'
+            {/* Categorias (Círculos com Foto ou Abas Clássicas) */}
+            {(theme.category_style || 'circles') === 'circles' ? (() => {
+              const standaloneCombos = combos.filter((c) => c.disponivel && (c.categoria_id || 0) === 0)
+              const firstComboImg =
+                resolveImg(theme.category_combos_img) ||
+                resolveImg(standaloneCombos.find((c) => c.img)?.img) ||
+                resolveImg(visibleProducts.find((p) => p.prd_img)?.prd_img)
+              const items: Array<{
+                key: string
+                label: string
+                active: boolean
+                img: string | null
+                emoji: string
+                onClick: () => void
+              }> = [
+                {
+                  key: 'all',
+                  label: theme.category_all_label?.trim() || 'Todos',
+                  active: selectedCat === 'all',
+                  img: resolveImg(theme.category_all_img) || resolveImg(storeLogo),
+                  emoji: '🍽️',
+                  onClick: () => setSelectedCat('all'),
+                },
+              ]
+              if (standaloneCombos.length > 0) {
+                items.push({
+                  key: 'combos',
+                  label: theme.category_combos_label?.trim() || 'Combos',
+                  active: false,
+                  img: firstComboImg,
+                  emoji: '🎁',
+                  onClick: () => setSelectedCat('all'),
+                })
+              }
+              for (const c of activeCategories) {
+                const catThumb =
+                  resolveImg(c.cat_img) ||
+                  resolveImg(visibleProducts.find((p) => p.prd_categoria === c.cat_id && p.prd_img)?.prd_img) ||
+                  resolveImg(combos.find((cb) => cb.categoria_id === c.cat_id && cb.img)?.img)
+                items.push({
+                  key: `cat-${c.cat_id}`,
+                  label: c.cat_descr,
+                  active: selectedCat === c.cat_id,
+                  img: catThumb,
+                  emoji: c.cat_emoji || '🍴',
+                  onClick: () => setSelectedCat(c.cat_id),
+                })
+              }
+              return (
+                <div
+                  className={`px-3.5 py-2.5 border-b shrink-0 space-y-2 ${
+                    isDark ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-neutral-200/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-[11px] font-extrabold ${
+                        isDark ? 'text-white' : 'text-slate-800'
+                      }`}
+                    >
+                      Categorias
+                    </span>
+                    {selectedCat !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCat('all')}
+                        className="text-[10px] font-bold cursor-pointer"
+                        style={{ color: accent }}
+                      >
+                        Ver todas →
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {items.map((it) => (
+                      <button
+                        key={it.key}
+                        type="button"
+                        onClick={it.onClick}
+                        className="flex flex-col items-center gap-1 w-[62px] shrink-0 cursor-pointer"
+                      >
+                        <div
+                          className={`w-12 h-12 rounded-full p-[2px] transition ${
+                            it.active
+                              ? 'shadow-sm'
+                              : isDark
+                                ? 'bg-neutral-800'
+                                : 'bg-slate-200'
+                          }`}
+                          style={
+                            it.active
+                              ? { background: `linear-gradient(135deg, ${accent}, #f97316)` }
+                              : undefined
+                          }
+                        >
+                          <div
+                            className={`w-full h-full rounded-full overflow-hidden flex items-center justify-center border ${
+                              isDark
+                                ? 'border-neutral-900 bg-neutral-800'
+                                : 'border-white bg-slate-100'
+                            }`}
+                          >
+                            {it.img ? (
+                              <img
+                                src={it.img}
+                                alt={it.label}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-base">{it.emoji}</span>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[9px] leading-tight text-center line-clamp-2 w-full ${
+                            it.active
+                              ? 'font-extrabold'
+                              : isDark
+                                ? 'font-medium text-neutral-400'
+                                : 'font-medium text-slate-600'
+                          }`}
+                          style={it.active ? { color: accent } : undefined}
+                        >
+                          {it.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            })() : (
+              <div
+                className={`flex gap-4 overflow-x-auto px-3.5 border-b shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+                  isDark ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-neutral-200/80'
                 }`}
               >
-                Todos
-              </button>
-              {activeCategories.map((c) => (
                 <button
-                  key={c.cat_id}
                   type="button"
-                  onClick={() => setSelectedCat(c.cat_id)}
+                  onClick={() => setSelectedCat('all')}
                   style={
-                    selectedCat === c.cat_id
+                    selectedCat === 'all'
                       ? { color: accent, borderBottomColor: accent }
                       : undefined
                   }
                   className={`py-2.5 text-[11px] font-semibold whitespace-nowrap border-b-2 transition cursor-pointer ${
-                    selectedCat === c.cat_id
+                    selectedCat === 'all'
                       ? ''
                       : isDark
                         ? 'border-transparent text-neutral-400'
                         : 'border-transparent text-neutral-500'
                   }`}
                 >
-                  {c.cat_emoji ? `${c.cat_emoji} ` : ''}
-                  {c.cat_descr}
+                  {theme.category_all_label?.trim() || 'Todos'}
                 </button>
-              ))}
-            </div>
+                {activeCategories.map((c) => (
+                  <button
+                    key={c.cat_id}
+                    type="button"
+                    onClick={() => setSelectedCat(c.cat_id)}
+                    style={
+                      selectedCat === c.cat_id
+                        ? { color: accent, borderBottomColor: accent }
+                        : undefined
+                    }
+                    className={`py-2.5 text-[11px] font-semibold whitespace-nowrap border-b-2 transition cursor-pointer ${
+                      selectedCat === c.cat_id
+                        ? ''
+                        : isDark
+                          ? 'border-transparent text-neutral-400'
+                          : 'border-transparent text-neutral-500'
+                    }`}
+                  >
+                    {c.cat_emoji ? `${c.cat_emoji} ` : ''}
+                    {c.cat_descr}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Conteúdo Rolável: Promoções + Combos + Destaques + Cardápio limpo */}
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
