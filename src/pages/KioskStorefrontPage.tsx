@@ -2962,6 +2962,55 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                 </>
               )}
 
+              {(data.coupons || []).length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-extrabold uppercase text-slate-500">
+                    Cupom de Desconto
+                  </label>
+                  {appliedCoupon ? (
+                    <div className="flex items-center justify-between text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-xl font-bold">
+                      <span>
+                        🎟️ {appliedCoupon.cupom} ({(appliedCoupon.percent_bps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% OFF • -{formatBRL(discountCents)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedCoupon(null)
+                          setCouponInput('')
+                        }}
+                        className="text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(data.coupons || []).map((c) => {
+                        const pct = (c.percent_bps / 100).toLocaleString('pt-BR', {
+                          maximumFractionDigits: 1,
+                        })
+                        return (
+                          <button
+                            key={c.cupom_codigo}
+                            type="button"
+                            onClick={() => {
+                              setCouponInput(c.cupom_codigo)
+                              setAppliedCoupon({
+                                cupom: c.cupom_codigo,
+                                percent_bps: c.percent_bps,
+                              })
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-xs font-extrabold text-orange-800 cursor-pointer transition"
+                          >
+                            🎟️ Aplicar {c.cupom_codigo} ({pct}% OFF)
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-3">
                 <label className="block text-xs font-extrabold uppercase text-slate-600">
                   Forma de Pagamento

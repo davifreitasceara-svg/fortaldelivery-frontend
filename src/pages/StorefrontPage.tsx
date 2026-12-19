@@ -233,6 +233,7 @@ function MobileStorefrontView() {
     cupom: string
     percent_bps: number
   } | null>(null)
+  const [couponToast, setCouponToast] = useState('')
   const [showAllCatsGrid, setShowAllCatsGrid] = useState(false)
   const [hoursModalOpen, setHoursModalOpen] = useState(false)
   const catCarouselRef = useRef<HTMLDivElement>(null)
@@ -1909,6 +1910,8 @@ function MobileStorefrontView() {
                       setAppliedCoupon(null)
                       setCouponInput('')
                       setCouponError('')
+                      setCouponToast(`Cupom ${c.cupom_codigo} removido.`)
+                      setTimeout(() => setCouponToast(''), 3000)
                     } else {
                       setCouponInput(c.cupom_codigo)
                       setAppliedCoupon({
@@ -1916,6 +1919,13 @@ function MobileStorefrontView() {
                         percent_bps: c.percent_bps,
                       })
                       setCouponError('')
+                      const estOff = Math.round((subtotalCents * c.percent_bps) / 10000)
+                      setCouponToast(
+                        estOff > 0
+                          ? `🎉 Cupom ${c.cupom_codigo} (${pct}% OFF) aplicado! Você economiza ${formatBRL(estOff)}.`
+                          : `🎉 Cupom ${c.cupom_codigo} (${pct}% OFF) ativado! O desconto será aplicado ao adicionar itens.`,
+                      )
+                      setTimeout(() => setCouponToast(''), 3800)
                     }
                   }}
                   className={`group relative shrink-0 rounded-2xl border overflow-hidden flex items-stretch text-left transition-all duration-200 cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] ${
@@ -3439,10 +3449,23 @@ function MobileStorefrontView() {
                 )}
               </div>
             </div>
-            <span className="text-base font-black tabular-nums">
-              {formatBRL(subtotalCents)}
-            </span>
+            <div className="text-right leading-tight">
+              {discountCents > 0 && (
+                <span className="block text-[10px] font-bold line-through opacity-75 tabular-nums">
+                  {formatBRL(subtotalCents)}
+                </span>
+              )}
+              <span className="text-base font-black tabular-nums">
+                {formatBRL(Math.max(0, subtotalCents - discountCents))}
+              </span>
+            </div>
           </button>
+        </div>
+      )}
+
+      {couponToast && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-extrabold shadow-xl border border-white/10 max-w-[92vw] text-center">
+          {couponToast}
         </div>
       )}
 
@@ -3533,7 +3556,7 @@ function MobileStorefrontView() {
                 )}
               </div>
               <span className="text-[10.5px] font-extrabold leading-none">
-                {totalItems > 0 ? formatBRL(subtotalCents) : 'Sacola'}
+                {totalItems > 0 ? formatBRL(Math.max(0, subtotalCents - discountCents)) : 'Sacola'}
               </span>
             </button>
 
@@ -5683,6 +5706,32 @@ function MobileStorefrontView() {
                             Aplicar
                           </button>
                         </div>
+                        {!appliedCoupon && (data.coupons || []).length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {(data.coupons || []).map((c) => {
+                              const pct = (c.percent_bps / 100).toLocaleString('pt-BR', {
+                                maximumFractionDigits: 1,
+                              })
+                              return (
+                                <button
+                                  key={c.cupom_codigo}
+                                  type="button"
+                                  onClick={() => {
+                                    setCouponInput(c.cupom_codigo)
+                                    setAppliedCoupon({
+                                      cupom: c.cupom_codigo,
+                                      percent_bps: c.percent_bps,
+                                    })
+                                    setCouponError('')
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[11px] font-extrabold text-orange-800 cursor-pointer transition"
+                                >
+                                  🎟️ {c.cupom_codigo} ({pct}% OFF)
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
                         {appliedCoupon && (
                           <div className="flex items-center justify-between text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-2 rounded-xl font-semibold">
                             <span>
