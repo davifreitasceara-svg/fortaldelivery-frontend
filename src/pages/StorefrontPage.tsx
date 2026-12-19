@@ -159,6 +159,7 @@ function MobileStorefrontView() {
   const [modalObs, setModalObs] = useState('')
   const [modalQtd, setModalQtd] = useState(1)
   const [useLoyaltyPoints, setUseLoyaltyPoints] = useState(false)
+  const loyaltyAutoAppliedRef = useRef(false)
 
   const [cart, setCart] = useState<CartEntry[]>([])
   const [cartOpen, setCartOpen] = useState(false)
@@ -558,6 +559,27 @@ function MobileStorefrontView() {
       setBairroId(matched.bairro_id)
     }
   }, [bairroText, data?.neighborhoods, bairroId])
+
+  // Aplica o desconto do Cartão Fidelidade automaticamente quando o cliente atinge a meta
+  useEffect(() => {
+    const cfg = data?.loyalty
+    const pts = customerSession?.loyalty_points ?? 0
+    const eligible = Boolean(
+      cfg?.ativo &&
+        cfg.resgate_automatico !== false &&
+        customerSession?.customer &&
+        pts >= (cfg.pontos_min_resgate || 100) &&
+        (cfg.valor_desconto_cents || 0) > 0,
+    )
+    if (eligible) {
+      if (!loyaltyAutoAppliedRef.current) {
+        setUseLoyaltyPoints(true)
+        loyaltyAutoAppliedRef.current = true
+      }
+    } else {
+      loyaltyAutoAppliedRef.current = false
+    }
+  }, [data?.loyalty, customerSession?.customer, customerSession?.loyalty_points])
 
   if (isLoading) {
     return (
@@ -1700,34 +1722,40 @@ function MobileStorefrontView() {
             {/* Banners sutis de Brinde Promocional e Cartão Fidelidade na vitrine */}
             {((data?.gifts && data.gifts.length > 0) || loyaltyCfg?.ativo) && (
               <div className="pt-2 flex flex-wrap items-center gap-2">
-                {loyaltyCfg?.ativo && (
-                  <button
-                    type="button"
-                    onClick={() => setCustomerModalOpen(true)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition hover:brightness-95 active:scale-[0.98] ${
-                      isDark
-                        ? 'bg-amber-950/50 border-amber-700/70 text-amber-200'
-                        : 'bg-gradient-to-r from-amber-50 to-yellow-50 border-amber-300/80 text-amber-900 shadow-2xs'
-                    }`}
-                  >
-                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-                    <span>
-                      {customerSession?.customer ? (
-                        <>
-                          Cartão Fidelidade: <b>{customerPoints} pts</b>
-                          {canRedeemLoyalty
-                            ? ` · Resgate ${formatBRL(loyaltyCfg.valor_desconto_cents)} OFF!`
-                            : ` / ${loyaltyCfg.pontos_min_resgate}`}
-                        </>
-                      ) : (
-                        <>
-                          Cartão Fidelidade: junte <b>{loyaltyCfg.pontos_min_resgate} pts</b> e ganhe{' '}
-                          <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} OFF</b>!
-                        </>
-                      )}
-                    </span>
-                  </button>
-                )}
+                {loyaltyCfg?.ativo && (() => {
+                  const isStamps = loyaltyCfg.modo === 'carimbos'
+                  const unitShort = isStamps ? 'carimbos' : 'pts'
+                  const bonus = loyaltyCfg.bonus_cadastro || 0
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setCustomerModalOpen(true)}
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition hover:brightness-95 active:scale-[0.98] ${
+                        isDark
+                          ? 'bg-amber-950/50 border-amber-700/70 text-amber-200'
+                          : 'bg-gradient-to-r from-amber-50 to-yellow-50 border-amber-300/80 text-amber-900 shadow-2xs'
+                      }`}
+                    >
+                      <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                      <span>
+                        {customerSession?.customer ? (
+                          <>
+                            Cartão Fidelidade: <b>{customerPoints} {unitShort}</b>
+                            {canRedeemLoyalty
+                              ? ` · Resgate ${formatBRL(loyaltyCfg.valor_desconto_cents)} OFF!`
+                              : ` / ${loyaltyCfg.pontos_min_resgate}`}
+                          </>
+                        ) : (
+                          <>
+                            Cartão Fidelidade: junte <b>{loyaltyCfg.pontos_min_resgate} {unitShort}</b> e ganhe{' '}
+                            <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} OFF</b>
+                            {bonus > 0 ? ` (+${bonus} no cadastro!)` : '!'}
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  )
+                })()}
 
                 {data?.gifts && data.gifts.length > 0 && (() => {
                   const firstGift = [...data.gifts].sort((a, b) => a.valor_minimo_cents - b.valor_minimo_cents)[0]
@@ -5785,14 +5813,23 @@ function MobileStorefrontView() {
                         </div>
                       )}
 
-                      {/* Cartão Fidelidade (Pontos & Resgate) */}
+                      {/* Cartão Fidelidade (Carimbos ou Pontos & Resgate Automático) */}
                       {loyaltyCfg?.ativo && (() => {
-                        const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || 100)
+                        const isStamps = loyaltyCfg.modo === 'carimbos'
+                        const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || (isStamps ? 10 : 100))
                         const pct = Math.min(100, Math.round((customerPoints / goal) * 100))
-                        const willEarn = Math.floor(
-                          (Math.max(0, subtotalCents - discountCents) / 100) *
-                            (loyaltyCfg.pontos_por_real || 0),
-                        )
+                        const minOrderCents = loyaltyCfg.pedido_minimo_cents || 0
+                        const eligibleOrderCents = Math.max(0, subtotalCents - discountCents)
+                        const meetsMinOrder = minOrderCents <= 0 || eligibleOrderCents >= minOrderCents
+                        const willEarn = meetsMinOrder
+                          ? isStamps
+                            ? 1
+                            : Math.floor((eligibleOrderCents / 100) * (loyaltyCfg.pontos_por_real || 0))
+                          : 0
+                        const missingMinOrder = Math.max(0, minOrderCents - eligibleOrderCents)
+                        const unitLabel = isStamps ? 'carimbos' : 'pts'
+                        const stampSlots = Math.min(goal, 12)
+                        const filledSlots = Math.min(stampSlots, customerPoints)
                         return (
                           <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200 space-y-2.5 shadow-2xs">
                             <div className="flex items-center justify-between gap-2">
@@ -5802,7 +5839,7 @@ function MobileStorefrontView() {
                               </div>
                               {customerSession?.customer ? (
                                 <span className="px-2.5 py-0.5 rounded-full bg-amber-200/90 text-amber-950 text-[11px] font-extrabold tabular-nums">
-                                  {customerPoints}/{goal} pts
+                                  {customerPoints}/{goal} {unitLabel}
                                 </span>
                               ) : (
                                 <button
@@ -5810,48 +5847,100 @@ function MobileStorefrontView() {
                                   onClick={() => setCustomerModalOpen(true)}
                                   className="text-[11px] font-extrabold text-amber-800 underline cursor-pointer"
                                 >
-                                  Entrar para pontuar
+                                  {isStamps ? 'Entrar para carimbar' : 'Entrar para pontuar'}
                                 </button>
                               )}
                             </div>
 
                             {customerSession?.customer && (
-                              <div className="h-2 w-full rounded-full bg-amber-200/60 overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full transition-all duration-300 ${
-                                    canRedeemLoyalty ? 'bg-emerald-500' : 'bg-amber-500'
-                                  }`}
-                                  style={{ width: `${Math.max(4, pct)}%` }}
-                                />
-                              </div>
+                              isStamps ? (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {Array.from({ length: stampSlots }).map((_, idx) => {
+                                    const filled = idx < filledSlots
+                                    return (
+                                      <div
+                                        key={idx}
+                                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black border transition ${
+                                          filled
+                                            ? canRedeemLoyalty
+                                              ? 'bg-emerald-500 border-emerald-600 text-white shadow-xs'
+                                              : 'bg-amber-400 border-amber-500 text-amber-950 shadow-xs'
+                                            : 'bg-white/80 border-amber-300/70 text-amber-700/60'
+                                        }`}
+                                      >
+                                        {filled ? '★' : idx + 1}
+                                      </div>
+                                    )
+                                  })}
+                                  {goal > 12 && (
+                                    <span className="text-[10px] font-bold text-amber-800">
+                                      +{goal - 12}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="h-2 w-full rounded-full bg-amber-200/60 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-300 ${
+                                      canRedeemLoyalty ? 'bg-emerald-500' : 'bg-amber-500'
+                                    }`}
+                                    style={{ width: `${Math.max(4, pct)}%` }}
+                                  />
+                                </div>
+                              )
                             )}
 
                             {canRedeemLoyalty ? (
                               <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border-2 border-emerald-300 cursor-pointer shadow-2xs">
-                                <span className="text-xs font-bold text-slate-800">
-                                  Trocar <b>{loyaltyCfg.pontos_min_resgate} pts</b> por{' '}
-                                  <b className="text-emerald-700">
-                                    {formatBRL(loyaltyCfg.valor_desconto_cents)} OFF
-                                  </b>
+                                <span className="text-xs font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
+                                  <span>
+                                    Trocar <b>{goal} {unitLabel}</b> por{' '}
+                                    <b className="text-emerald-700">
+                                      {formatBRL(loyaltyCfg.valor_desconto_cents)} OFF
+                                    </b>
+                                  </span>
+                                  {loyaltyCfg.resgate_automatico !== false && useLoyaltyPoints && (
+                                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                                      Automático
+                                    </span>
+                                  )}
                                 </span>
                                 <input
                                   type="checkbox"
                                   checked={useLoyaltyPoints}
                                   onChange={(e) => setUseLoyaltyPoints(e.target.checked)}
-                                  className="w-4 h-4 accent-emerald-600"
+                                  className="w-4 h-4 accent-emerald-600 shrink-0"
                                 />
                               </label>
                             ) : (
                               <div className="text-[11px] text-amber-900 space-y-0.5">
-                                {willEarn > 0 && (
-                                  <div className="font-extrabold text-emerald-700">
-                                    ✨ Você vai ganhar +{willEarn} pts com este pedido!
+                                {!meetsMinOrder && missingMinOrder > 0 ? (
+                                  <div className="font-bold text-amber-800">
+                                    Adicione mais <b>{formatBRL(missingMinOrder)}</b> para ganhar{' '}
+                                    {isStamps ? '+1 carimbo' : 'pontos'} neste pedido!
                                   </div>
-                                )}
+                                ) : willEarn > 0 ? (
+                                  <div className="font-extrabold text-emerald-700">
+                                    {isStamps
+                                      ? '✨ Você vai ganhar +1 carimbo automático com este pedido!'
+                                      : `✨ Você vai ganhar +${willEarn} pts com este pedido!`}
+                                  </div>
+                                ) : null}
                                 <p>
-                                  Ganhe <b>{loyaltyCfg.pontos_por_real} pt</b> a cada R$ 1,00. Junte{' '}
-                                  <b>{loyaltyCfg.pontos_min_resgate} pts</b> para ganhar{' '}
-                                  <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} de desconto</b>!
+                                  {isStamps ? (
+                                    <>
+                                      Ganhe <b>1 carimbo</b> a cada pedido
+                                      {minOrderCents > 0 ? ` acima de ${formatBRL(minOrderCents)}` : ''}. Junte{' '}
+                                      <b>{goal} carimbos</b> e ganhe{' '}
+                                      <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} OFF</b>!
+                                    </>
+                                  ) : (
+                                    <>
+                                      Ganhe <b>{loyaltyCfg.pontos_por_real} pt</b> a cada R$ 1,00. Junte{' '}
+                                      <b>{goal} pts</b> para ganhar{' '}
+                                      <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} de desconto</b>!
+                                    </>
+                                  )}
                                 </p>
                               </div>
                             )}
@@ -6990,7 +7079,10 @@ function MobileStorefrontView() {
                     )}
                     {loyaltyDiscountCents > 0 && (
                       <div className="flex justify-between text-amber-700 text-xs font-bold">
-                        <span>Desconto Fidelidade ({loyaltyCfg?.pontos_min_resgate} pts)</span>
+                        <span>
+                          Desconto Fidelidade ({loyaltyCfg?.pontos_min_resgate}{' '}
+                          {loyaltyCfg?.modo === 'carimbos' ? 'carimbos' : 'pts'})
+                        </span>
                         <span className="tabular-nums">- {formatBRL(loyaltyDiscountCents)}</span>
                       </div>
                     )}

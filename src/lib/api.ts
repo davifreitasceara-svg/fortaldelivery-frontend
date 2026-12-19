@@ -208,11 +208,15 @@ export interface Product {
 
 export interface LoyaltyConfig {
   ativo: boolean
+  modo?: 'carimbos' | 'pontos'
   pontos_por_real: number
   pontos_min_resgate: number
   valor_desconto_cents: number
   max_desconto_percent: number
   validade_dias: number
+  pedido_minimo_cents?: number
+  bonus_cadastro?: number
+  resgate_automatico?: boolean
 }
 
 export interface SectorPrinter {

@@ -690,11 +690,15 @@ export function SettingsPage() {
       }>('/api/admin/loyalty'),
   })
   const [loyaltyAtivo, setLoyaltyAtivo] = useState(false)
+  const [loyaltyModo, setLoyaltyModo] = useState<'carimbos' | 'pontos'>('carimbos')
   const [loyaltyPtsPorReal, setLoyaltyPtsPorReal] = useState('1')
-  const [loyaltyMinResgate, setLoyaltyMinResgate] = useState('100')
-  const [loyaltyValorDesc, setLoyaltyValorDesc] = useState('10,00')
-  const [loyaltyMaxPct, setLoyaltyMaxPct] = useState('50')
+  const [loyaltyMinResgate, setLoyaltyMinResgate] = useState('10')
+  const [loyaltyValorDesc, setLoyaltyValorDesc] = useState('20,00')
+  const [loyaltyMaxPct, setLoyaltyMaxPct] = useState('100')
   const [loyaltyValidade, setLoyaltyValidade] = useState('180')
+  const [loyaltyPedidoMin, setLoyaltyPedidoMin] = useState('20,00')
+  const [loyaltyBonusCadastro, setLoyaltyBonusCadastro] = useState('1')
+  const [loyaltyAutoRedeem, setLoyaltyAutoRedeem] = useState(true)
   const loyaltyHydratedRef = useRef(false)
 
   useEffect(() => {
@@ -702,11 +706,15 @@ export function SettingsPage() {
     loyaltyHydratedRef.current = true
     const c = loyaltyData.config
     setLoyaltyAtivo(c.ativo)
+    setLoyaltyModo(c.modo === 'carimbos' ? 'carimbos' : 'pontos')
     setLoyaltyPtsPorReal(String(c.pontos_por_real))
     setLoyaltyMinResgate(String(c.pontos_min_resgate))
     setLoyaltyValorDesc(centsToInput(c.valor_desconto_cents))
     setLoyaltyMaxPct(String(c.max_desconto_percent))
     setLoyaltyValidade(String(c.validade_dias))
+    setLoyaltyPedidoMin(centsToInput(c.pedido_minimo_cents ?? 0))
+    setLoyaltyBonusCadastro(String(c.bonus_cadastro ?? 0))
+    setLoyaltyAutoRedeem(c.resgate_automatico !== false)
   }, [loyaltyData])
 
   const saveLoyaltyMut = useMutation({
@@ -715,16 +723,25 @@ export function SettingsPage() {
         method: 'PUT',
         body: JSON.stringify({
           ativo: loyaltyAtivo,
+          modo: loyaltyModo,
           pontos_por_real: Math.max(0, parseFloat(loyaltyPtsPorReal.replace(',', '.')) || 1),
-          pontos_min_resgate: Math.max(1, parseInt(loyaltyMinResgate, 10) || 100),
+          pontos_min_resgate: Math.max(1, parseInt(loyaltyMinResgate, 10) || 10),
           valor_desconto_cents: parseReaisToCents(loyaltyValorDesc),
           max_desconto_percent: Math.min(100, Math.max(1, parseInt(loyaltyMaxPct, 10) || 50)),
-          validade_dias: Math.max(0, parseInt(loyaltyValidade, 10) || 180),
+          validade_dias: Math.max(0, parseInt(loyaltyValidade, 10) || 0),
+          pedido_minimo_cents: parseReaisToCents(loyaltyPedidoMin),
+          bonus_cadastro: Math.max(0, parseInt(loyaltyBonusCadastro, 10) || 0),
+          resgate_automatico: loyaltyAutoRedeem,
         }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-loyalty'] })
-      notify('Programa de fidelidade salvo!')
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('fortal-live-sync')
+        ch.postMessage({ type: 'storefront-updated' })
+        ch.close()
+      }
+      notify('Programa de fidelidade salvo e aplicado ao cardápio!')
     },
     onError: (e: Error) => notify(e.message, 'err'),
   })
@@ -4848,35 +4865,171 @@ export function SettingsPage() {
                 <Switch checked={loyaltyAtivo} onChange={setLoyaltyAtivo} />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
-                    Pontos ganhos por R$ 1,00
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    value={loyaltyPtsPorReal}
-                    onChange={(e) => setLoyaltyPtsPorReal(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
-                  />
+              {/* Presets 1-Clique */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Modelos prontos (1 clique)
                 </div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    {
+                      label: '🎟️ 10 Carimbos = R$ 20 OFF',
+                      apply: () => {
+                        setLoyaltyAtivo(true)
+                        setLoyaltyModo('carimbos')
+                        setLoyaltyMinResgate('10')
+                        setLoyaltyValorDesc('20,00')
+                        setLoyaltyMaxPct('100')
+                        setLoyaltyPedidoMin('25,00')
+                        setLoyaltyBonusCadastro('1')
+                        setLoyaltyAutoRedeem(true)
+                        setLoyaltyValidade('180')
+                      },
+                    },
+                    {
+                      label: '⚡ 5 Carimbos = R$ 10 OFF',
+                      apply: () => {
+                        setLoyaltyAtivo(true)
+                        setLoyaltyModo('carimbos')
+                        setLoyaltyMinResgate('5')
+                        setLoyaltyValorDesc('10,00')
+                        setLoyaltyMaxPct('100')
+                        setLoyaltyPedidoMin('20,00')
+                        setLoyaltyBonusCadastro('1')
+                        setLoyaltyAutoRedeem(true)
+                        setLoyaltyValidade('90')
+                      },
+                    },
+                    {
+                      label: '🪙 Cashback 10%',
+                      apply: () => {
+                        setLoyaltyAtivo(true)
+                        setLoyaltyModo('pontos')
+                        setLoyaltyPtsPorReal('1')
+                        setLoyaltyMinResgate('100')
+                        setLoyaltyValorDesc('10,00')
+                        setLoyaltyMaxPct('50')
+                        setLoyaltyPedidoMin('0,00')
+                        setLoyaltyBonusCadastro('10')
+                        setLoyaltyAutoRedeem(true)
+                        setLoyaltyValidade('180')
+                      },
+                    },
+                    {
+                      label: '👑 VIP 5%',
+                      apply: () => {
+                        setLoyaltyAtivo(true)
+                        setLoyaltyModo('pontos')
+                        setLoyaltyPtsPorReal('1')
+                        setLoyaltyMinResgate('200')
+                        setLoyaltyValorDesc('10,00')
+                        setLoyaltyMaxPct('50')
+                        setLoyaltyPedidoMin('30,00')
+                        setLoyaltyBonusCadastro('20')
+                        setLoyaltyAutoRedeem(true)
+                        setLoyaltyValidade('365')
+                      },
+                    },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        preset.apply()
+                        notify(`Modelo "${preset.label}" preenchido! Clique em Salvar para aplicar.`)
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-900 text-[11px] font-extrabold cursor-pointer transition"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Seletor de Modo: Cartão Carimbado vs Pontos por Real */}
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoyaltyModo('carimbos')
+                    if ((parseInt(loyaltyMinResgate, 10) || 0) > 30) {
+                      setLoyaltyMinResgate('10')
+                    }
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    loyaltyModo === 'carimbos'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  🎟️ Cartão Carimbado (por Pedidos)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoyaltyModo('pontos')
+                    if ((parseInt(loyaltyMinResgate, 10) || 0) < 20) {
+                      setLoyaltyMinResgate('100')
+                    }
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    loyaltyModo === 'pontos'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  🪙 Pontos por Real (Cashback)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {loyaltyModo === 'pontos' ? (
+                  <div>
+                    <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
+                      Pontos ganhos por R$ 1,00
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={loyaltyPtsPorReal}
+                      onChange={(e) => setLoyaltyPtsPorReal(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
+                      Pedido mínimo p/ ganhar carimbo (R$)
+                    </label>
+                    <input
+                      value={loyaltyPedidoMin}
+                      onChange={(e) => setLoyaltyPedidoMin(maskMoney(e.target.value))}
+                      placeholder="0,00"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
-                    Mínimo de pontos para trocar
+                    {loyaltyModo === 'carimbos'
+                      ? 'Carimbos para completar o cartão'
+                      : 'Mínimo de pontos para trocar'}
                   </label>
                   <input
                     type="number"
                     min="1"
+                    max={loyaltyModo === 'carimbos' ? '30' : undefined}
                     value={loyaltyMinResgate}
                     onChange={(e) => setLoyaltyMinResgate(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
                   />
                 </div>
+
                 <div>
                   <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
-                    Desconto por resgate (R$)
+                    Prêmio / Desconto ao completar (R$)
                   </label>
                   <input
                     value={loyaltyValorDesc}
@@ -4884,6 +5037,34 @@ export function SettingsPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
+                    Bônus grátis no 1º cadastro ({loyaltyModo === 'carimbos' ? 'carimbos' : 'pontos'})
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={loyaltyBonusCadastro}
+                    onChange={(e) => setLoyaltyBonusCadastro(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
+                  />
+                </div>
+
+                {loyaltyModo === 'pontos' && (
+                  <div>
+                    <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
+                      Pedido mínimo p/ pontuar (R$)
+                    </label>
+                    <input
+                      value={loyaltyPedidoMin}
+                      onChange={(e) => setLoyaltyPedidoMin(maskMoney(e.target.value))}
+                      placeholder="0,00"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
                     Limite máximo de desconto (% do pedido)
@@ -4897,9 +5078,10 @@ export function SettingsPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold outline-none focus:border-[#bd1826]"
                   />
                 </div>
-                <div className="sm:col-span-2">
+
+                <div className={loyaltyModo === 'carimbos' ? '' : 'sm:col-span-2'}>
                   <label className="block text-[11px] font-extrabold uppercase text-slate-600 mb-1">
-                    Validade dos pontos (dias, 0 = não expira)
+                    Validade (dias, 0 = não expira)
                   </label>
                   <input
                     type="number"
@@ -4911,18 +5093,89 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                <div className="font-extrabold flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                  Simulação da regra atual
+              {/* Toggle Resgate Automático */}
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                <div>
+                  <div className="text-xs font-extrabold text-emerald-950">
+                    ⚡ Aplicar desconto automaticamente na sacola
+                  </div>
+                  <div className="text-[11px] text-emerald-800">
+                    Assim que o cliente atingir a meta, o desconto já entra marcado automaticamente no próximo pedido
+                  </div>
                 </div>
-                <p>
-                  A cada <strong>R$ 100,00</strong> em pedidos, o cliente acumula{' '}
-                  <strong>{Math.floor(100 * (parseFloat(loyaltyPtsPorReal.replace(',', '.')) || 0))} pontos</strong>.
-                  Ao juntar <strong>{loyaltyMinResgate || 100} pontos</strong>, ele pode trocar com 1 clique por{' '}
-                  <strong>R$ {loyaltyValorDesc || '0,00'} de desconto</strong> (até {loyaltyMaxPct || 50}% do pedido).
-                </p>
+                <Switch checked={loyaltyAutoRedeem} onChange={setLoyaltyAutoRedeem} />
               </div>
+
+              {/* Prévia Ao Vivo do Cartão Digital do Cliente */}
+              {(() => {
+                const target = Math.max(1, parseInt(loyaltyMinResgate, 10) || 10)
+                const sampleFilled = Math.min(target, Math.max(1, Math.round(target * 0.4)))
+                const slots = Math.min(12, target)
+                return (
+                  <div className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-amber-950 text-white p-5 space-y-3.5 shadow-lg border border-amber-500/20">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-400">
+                          Prévia do Cartão do Cliente
+                        </div>
+                        <div className="text-sm font-black mt-0.5">
+                          {loyaltyModo === 'carimbos'
+                            ? `Complete ${target} pedidos e ganhe R$ ${loyaltyValorDesc || '0,00'} OFF`
+                            : `Junte ${target} pontos e ganhe R$ ${loyaltyValorDesc || '0,00'} OFF`}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/30 text-amber-300 text-[11px] font-black tabular-nums">
+                        {sampleFilled}/{target} {loyaltyModo === 'carimbos' ? 'selos' : 'pts'}
+                      </span>
+                    </div>
+
+                    {loyaltyModo === 'carimbos' ? (
+                      <div className="flex flex-wrap gap-2">
+                        {Array.from({ length: slots }).map((_, idx) => {
+                          const filled = idx < sampleFilled
+                          return (
+                            <div
+                              key={idx}
+                              className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-black transition ${
+                                filled
+                                  ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/30'
+                                  : 'border border-dashed border-white/25 bg-white/5 text-white/30'
+                              }`}
+                            >
+                              {filled ? '★' : idx + 1}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
+                            style={{ width: `${Math.min(100, Math.round((sampleFilled / target) * 100))}%` }}
+                          />
+                        </div>
+                        <div className="text-[11px] text-slate-300">
+                          A cada <b>R$ 100,00</b> em pedidos ganha{' '}
+                          <b>{Math.floor(100 * (parseFloat(loyaltyPtsPorReal.replace(',', '.')) || 0))} pontos</b>.
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-amber-200/80 font-semibold pt-1 border-t border-white/10">
+                      {parseReaisToCents(loyaltyPedidoMin) > 0 && (
+                        <span>Pedido mín.: R$ {loyaltyPedidoMin}</span>
+                      )}
+                      {(parseInt(loyaltyBonusCadastro, 10) || 0) > 0 && (
+                        <span>
+                          🎁 +{loyaltyBonusCadastro} {loyaltyModo === 'carimbos' ? 'carimbo(s)' : 'pts'} no 1º cadastro
+                        </span>
+                      )}
+                      {loyaltyAutoRedeem && <span>⚡ Resgate automático</span>}
+                    </div>
+                  </div>
+                )
+              })()}
 
               <SaveButton
                 onClick={() => saveLoyaltyMut.mutate()}

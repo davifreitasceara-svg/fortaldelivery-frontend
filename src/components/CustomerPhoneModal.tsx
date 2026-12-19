@@ -106,11 +106,15 @@ interface CustomerPhoneModalProps {
   initialAddAddress?: boolean
   loyaltyConfig?: {
     ativo: boolean
+    modo?: 'carimbos' | 'pontos'
     pontos_por_real: number
     pontos_min_resgate: number
     valor_desconto_cents: number
     max_desconto_percent: number
     validade_dias: number
+    pedido_minimo_cents?: number
+    bonus_cadastro?: number
+    resgate_automatico?: boolean
   }
   session: CustomerSessionData | null
   onAuthenticated: (data: CustomerSessionData) => void
@@ -875,12 +879,17 @@ export function CustomerPhoneModal({
             <>
               {/* Cartão Fidelidade Digital (quando ativo na loja e fora do modo edição de endereço) */}
               {loyaltyConfig?.ativo && !editingAddr && (() => {
+                const isStamps = loyaltyConfig.modo === 'carimbos'
                 const pts = session?.loyalty_points ?? 0
-                const goal = Math.max(1, loyaltyConfig.pontos_min_resgate || 100)
+                const goal = Math.max(1, loyaltyConfig.pontos_min_resgate || (isStamps ? 10 : 100))
                 const pct = Math.min(100, Math.round((pts / goal) * 100))
                 const missing = Math.max(0, goal - pts)
                 const ready = pts >= goal
                 const hist = session?.loyalty_history || []
+                const stampSlots = Math.min(goal, 12)
+                const filledSlots = Math.min(stampSlots, pts)
+                const unitPlural = isStamps ? 'carimbos' : 'pontos'
+                const unitShort = isStamps ? 'carimbos' : 'pts'
                 return (
                   <div className="rounded-2xl overflow-hidden shadow-lg border border-amber-400/30 bg-gradient-to-br from-slate-900 via-slate-800 to-amber-950 text-white p-4 space-y-3 relative">
                     <div className="pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full bg-amber-400/20 blur-2xl" />
@@ -898,23 +907,50 @@ export function CustomerPhoneModal({
                           {pts}
                         </div>
                         <div className="text-[10px] font-bold text-white/70 uppercase">
-                          pontos
+                          {unitPlural}
                         </div>
                       </div>
                     </div>
 
-                    {/* Barra de progresso para o prêmio */}
-                    <div className="relative z-10 space-y-1.5">
-                      <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            ready
-                              ? 'bg-gradient-to-r from-emerald-400 to-teal-300'
-                              : 'bg-gradient-to-r from-amber-400 to-orange-400'
-                          }`}
-                          style={{ width: `${Math.max(4, pct)}%` }}
-                        />
-                      </div>
+                    {/* Carimbos visuais ou Barra de progresso para o prêmio */}
+                    <div className="relative z-10 space-y-2">
+                      {isStamps ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {Array.from({ length: stampSlots }).map((_, idx) => {
+                            const filled = idx < filledSlots
+                            return (
+                              <div
+                                key={idx}
+                                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black border transition ${
+                                  filled
+                                    ? ready
+                                      ? 'bg-emerald-400 border-emerald-300 text-slate-950 shadow-sm'
+                                      : 'bg-amber-400 border-amber-300 text-slate-950 shadow-sm'
+                                    : 'bg-white/10 border-white/20 text-white/40'
+                                }`}
+                              >
+                                {filled ? '★' : idx + 1}
+                              </div>
+                            )
+                          })}
+                          {goal > 12 && (
+                            <span className="text-[11px] font-bold text-amber-300/80">
+                              +{goal - 12}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              ready
+                                ? 'bg-gradient-to-r from-emerald-400 to-teal-300'
+                                : 'bg-gradient-to-r from-amber-400 to-orange-400'
+                            }`}
+                            style={{ width: `${Math.max(4, pct)}%` }}
+                          />
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         {ready ? (
                           <span className="font-extrabold text-emerald-300">
@@ -922,7 +958,7 @@ export function CustomerPhoneModal({
                           </span>
                         ) : (
                           <span className="font-semibold text-white/85">
-                            Faltam <b className="text-amber-300">{missing} pts</b> para ganhar{' '}
+                            Faltam <b className="text-amber-300">{missing} {unitShort}</b> para ganhar{' '}
                             <b className="text-emerald-300">
                               {formatBRL(loyaltyConfig.valor_desconto_cents)} OFF
                             </b>
@@ -934,7 +970,7 @@ export function CustomerPhoneModal({
                       </div>
                     </div>
 
-                    {/* Extrato recente de pontos */}
+                    {/* Extrato recente de pontos/carimbos */}
                     {hist.length > 0 && (
                       <div className="relative z-10 pt-2 border-t border-white/10 space-y-1">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-white/50">
@@ -951,7 +987,8 @@ export function CustomerPhoneModal({
                                 h.pontos >= 0 ? 'text-emerald-300' : 'text-rose-300'
                               }`}
                             >
-                              {h.pontos >= 0 ? `+${h.pontos}` : h.pontos} pts
+                              {h.pontos >= 0 ? `+${h.pontos}` : h.pontos}{' '}
+                              {isStamps ? (Math.abs(h.pontos) === 1 ? 'carimbo' : 'carimbos') : 'pts'}
                             </span>
                           </div>
                         ))}
