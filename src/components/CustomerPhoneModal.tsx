@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { apiFetch } from '../lib/api'
 import { formatBRL } from '../lib/format'
+import { LoyaltyCardVisual } from './LoyaltyCardVisual'
 
 export interface CustomerAddress {
   id: number
@@ -887,123 +888,34 @@ export function CustomerPhoneModal({
                 const isStamps = loyaltyConfig.modo === 'carimbos'
                 const pts = session?.loyalty_points ?? 0
                 const goal = Math.max(1, loyaltyConfig.pontos_min_resgate || (isStamps ? 10 : 100))
-                const pct = Math.min(100, Math.round((pts / goal) * 100))
-                const missing = Math.max(0, goal - pts)
-                const ready = pts >= goal
                 const hist = session?.loyalty_history || []
-                const stampSlots = Math.min(goal, 12)
-                const filledSlots = Math.min(stampSlots, pts)
-                const unitPlural = isStamps ? 'carimbos' : 'pontos'
-                const unitShort = isStamps ? 'carimbos' : 'pts'
-                const cardBg = loyaltyConfig.cartao_cor_fundo || '#0f172a'
-                const cardAccent = loyaltyConfig.cartao_cor_destaque || '#f59e0b'
-                const cardIcon = loyaltyConfig.cartao_icone || '★'
-                const cardTitle = loyaltyConfig.cartao_titulo || 'Cartão Fidelidade'
                 return (
-                  <div
-                    className="rounded-2xl overflow-hidden shadow-lg border text-white p-4 space-y-3 relative"
-                    style={{
-                      background: `linear-gradient(135deg, ${cardBg} 0%, ${cardBg}dd 65%, ${cardAccent}55 100%)`,
-                      borderColor: `${cardAccent}55`,
-                    }}
-                  >
-                    <div
-                      className="pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full blur-2xl opacity-35"
-                      style={{ background: cardAccent }}
+                  <div className="space-y-2.5">
+                    <LoyaltyCardVisual
+                      compact
+                      storeName={storeName}
+                      customerName={loggedCustomer.nome}
+                      title={loyaltyConfig.cartao_titulo || storeName}
+                      subtitle={loyaltyConfig.cartao_subtitulo || `MEMBRO • ${loggedCustomer.nome}`}
+                      bgColor={loyaltyConfig.cartao_cor_fundo || '#070c0a'}
+                      accentColor={loyaltyConfig.cartao_cor_destaque || '#22ff7a'}
+                      icon={loyaltyConfig.cartao_icone || 'star'}
+                      mode={isStamps ? 'carimbos' : 'pontos'}
+                      current={pts}
+                      goal={goal}
+                      rewardLabel={`${formatBRL(loyaltyConfig.valor_desconto_cents)} OFF`}
                     />
-                    <div className="relative z-10 flex items-center justify-between gap-2">
-                      <div>
-                        <div
-                          className="text-[10px] font-black uppercase tracking-[0.18em] flex items-center gap-1"
-                          style={{ color: cardAccent }}
-                        >
-                          <span>{cardIcon}</span>
-                          <span>{cardTitle}</span>
-                        </div>
-                        <div className="text-xs font-extrabold text-white/90 truncate max-w-[200px]">
-                          {loyaltyConfig.cartao_subtitulo || storeName}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div
-                          className="text-2xl font-black leading-none tabular-nums"
-                          style={{ color: cardAccent }}
-                        >
-                          {pts}
-                        </div>
-                        <div className="text-[10px] font-bold text-white/70 uppercase">
-                          {unitPlural}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Carimbos visuais ou Barra de progresso para o prêmio */}
-                    <div className="relative z-10 space-y-2">
-                      {isStamps ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {Array.from({ length: stampSlots }).map((_, idx) => {
-                            const filled = idx < filledSlots
-                            return (
-                              <div
-                                key={idx}
-                                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black border transition ${
-                                  filled
-                                    ? 'text-slate-950 shadow-sm'
-                                    : 'bg-white/10 border-white/20 text-white/40'
-                                }`}
-                                style={
-                                  filled
-                                    ? {
-                                        background: ready ? '#34d399' : cardAccent,
-                                        borderColor: ready ? '#34d399' : cardAccent,
-                                      }
-                                    : undefined
-                                }
-                              >
-                                {filled ? cardIcon : idx + 1}
-                              </div>
-                            )
-                          })}
-                          {goal > 12 && (
-                            <span className="text-[11px] font-bold text-white/75">
-                              +{goal - 12}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-500"
-                            style={{
-                              width: `${Math.max(4, pct)}%`,
-                              background: ready ? '#34d399' : cardAccent,
-                            }}
-                          />
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        {ready ? (
-                          <span className="font-extrabold text-emerald-300">
-                            🎉 Resgate liberado: {formatBRL(loyaltyConfig.valor_desconto_cents)} OFF na sacola!
-                          </span>
-                        ) : (
-                          <span className="font-semibold text-white/85">
-                            Faltam <b className="text-amber-300">{missing} {unitShort}</b> para ganhar{' '}
-                            <b className="text-emerald-300">
-                              {formatBRL(loyaltyConfig.valor_desconto_cents)} OFF
-                            </b>
-                          </span>
-                        )}
-                        <span className="font-mono text-[10px] text-white/60 shrink-0">
-                          {pts}/{goal}
-                        </span>
-                      </div>
-                    </div>
 
                     {/* Extrato recente de pontos/carimbos */}
                     {hist.length > 0 && (
-                      <div className="relative z-10 pt-2 border-t border-white/10 space-y-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                      <div
+                        className={`rounded-2xl border p-3 space-y-1 ${
+                          isDark
+                            ? 'bg-neutral-800/40 border-neutral-800'
+                            : 'bg-slate-50 border-slate-200/80'
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           Últimas movimentações
                         </div>
                         {hist.slice(0, 4).map((h) => (
@@ -1011,10 +923,10 @@ export function CustomerPhoneModal({
                             key={h.id}
                             className="flex items-center justify-between gap-2 text-[11px]"
                           >
-                            <span className="text-white/80 truncate">{h.descricao}</span>
+                            <span className="opacity-80 truncate">{h.descricao}</span>
                             <span
                               className={`font-extrabold tabular-nums shrink-0 ${
-                                h.pontos >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                                h.pontos >= 0 ? 'text-emerald-600' : 'text-rose-600'
                               }`}
                             >
                               {h.pontos >= 0 ? `+${h.pontos}` : h.pontos}{' '}
