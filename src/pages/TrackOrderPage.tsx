@@ -187,6 +187,7 @@ export function TrackOrderPage() {
   const [onlinePay, setOnlinePay] = useState<TrackOrderData['online_payment']>(null)
   const [onlinePayLoading, setOnlinePayLoading] = useState(false)
   const [onlinePayError, setOnlinePayError] = useState<string | null>(null)
+  const [payCountdownSecs, setPayCountdownSecs] = useState<number | null>(null)
   const onlinePayRequestedRef = useRef(false)
   const prevStatusRef = useRef<number | null>(null)
 
@@ -288,16 +289,40 @@ export function TrackOrderPage() {
     }
   }, [data, rastreio, refetch])
 
+  // Contagem regressiva de 10 minutos para pagamento online no Cardápio
+  useEffect(() => {
+    if (!data || data.status !== 7) {
+      setPayCountdownSecs(null)
+      return
+    }
+    const calcRemaining = () => {
+      const parsed = Date.parse((data.data_pedido || '').replace(' ', 'T'))
+      if (Number.isNaN(parsed)) return 600
+      const elapsed = Math.floor((Date.now() - parsed) / 1000)
+      return Math.max(0, 600 - Math.max(0, elapsed))
+    }
+    setPayCountdownSecs(calcRemaining())
+    const tick = setInterval(() => {
+      const rem = calcRemaining()
+      setPayCountdownSecs(rem)
+      if (rem <= 0) {
+        clearInterval(tick)
+        refetch()
+      }
+    }, 1000)
+    return () => clearInterval(tick)
+  }, [data?.status, data?.data_pedido, refetch])
+
   // Polling automático de confirmação do pagamento online (Mercado Pago / PagSeguro)
   useEffect(() => {
-    if (!rastreio || !onlinePay || onlinePay.status === 'approved') return
+    if (!rastreio || !onlinePay || onlinePay.status === 'approved' || onlinePay.status === 'expired') return
     const t = setInterval(() => {
       apiFetch<NonNullable<TrackOrderData['online_payment']>>(
         `/api/public/payment/status/${rastreio}`,
       )
         .then((res) => {
           setOnlinePay(res)
-          if (res.status === 'approved') refetch()
+          if (res.status === 'approved' || res.status === 'expired') refetch()
         })
         .catch(() => {})
     }, 5000)
@@ -1054,23 +1079,14 @@ export function TrackOrderPage() {
                 ? 'Mercado Pago'
                 : 'PagSeguro / PagBank'
             const isApproved = activePay?.status === 'approved'
+            const isExpired =
+              activePay?.status === 'expired' ||
+              (data.status === 7 && payCountdownSecs !== null && payCountdownSecs <= 0)
             const qrImg = activePay?.qr_code_base64
               ? `data:image/png;base64,${activePay.qr_code_base64}`
               : activePay?.qr_code
                 ? getPixQrImageUrl(activePay.qr_code, 210)
                 : ''
-            const checkNow = () => {
-              setOnlinePayLoading(true)
-              apiFetch<NonNullable<TrackOrderData['online_payment']>>(
-                `/api/public/payment/status/${rastreio}`,
-              )
-                .then((res) => {
-                  setOnlinePay(res)
-                  if (res.status === 'approved') refetch()
-                })
-                .catch(() => {})
-                .finally(() => setOnlinePayLoading(false))
-            }
 
             return (
               <div
@@ -1174,14 +1190,29 @@ export function TrackOrderPage() {
                               )}
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={checkNow}
-                            className="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                          <div
+                            className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-2 tabular-nums ${
+                              isExpired
+                                ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                : payCountdownSecs !== null && payCountdownSecs <= 120
+                                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                            }`}
                           >
-                            <RefreshCw className={`w-3.5 h-3.5 ${onlinePayLoading ? 'animate-spin' : ''}`} />
-                            Já paguei — Verificar agora
-                          </button>
+                            {isExpired ? (
+                              <span>Tempo limite expirado — Pedido cancelado</span>
+                            ) : (
+                              <>
+                                <Clock className="w-3.5 h-3.5" />
+                                <span>
+                                  Confirmação automática • Expira em{' '}
+                                  {payCountdownSecs !== null
+                                    ? `${String(Math.floor(payCountdownSecs / 60)).padStart(2, '0')}:${String(payCountdownSecs % 60).padStart(2, '0')}`
+                                    : '10:00'}
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1198,14 +1229,27 @@ export function TrackOrderPage() {
                             💳 Pagar com Cartão no {provName}
                           </a>
                         )}
-                        <button
-                          type="button"
-                          onClick={checkNow}
-                          className="px-4 py-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+                        <div
+                          className={`w-full px-3.5 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-2 tabular-nums ${
+                            isExpired
+                              ? 'bg-rose-50 border-rose-200 text-rose-700'
+                              : 'bg-slate-50 border-slate-200 text-slate-700'
+                          }`}
                         >
-                          <RefreshCw className={`w-3.5 h-3.5 ${onlinePayLoading ? 'animate-spin' : ''}`} />
-                          Verificar pagamento
-                        </button>
+                          {isExpired ? (
+                            <span>Tempo limite expirado — Pedido cancelado</span>
+                          ) : (
+                            <>
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>
+                                Confirmação automática • Expira em{' '}
+                                {payCountdownSecs !== null
+                                  ? `${String(Math.floor(payCountdownSecs / 60)).padStart(2, '0')}:${String(payCountdownSecs % 60).padStart(2, '0')}`
+                                  : '10:00'}
+                              </span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>

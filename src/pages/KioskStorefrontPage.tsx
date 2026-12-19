@@ -201,6 +201,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
   const [onlinePay, setOnlinePay] = useState<TrackOrderData['online_payment']>(null)
   const [onlinePayLoading, setOnlinePayLoading] = useState(false)
   const [onlinePayError, setOnlinePayError] = useState('')
+  const [totemPaySecondsLeft, setTotemPaySecondsLeft] = useState(180)
   const [showCoupon, setShowCoupon] = useState(false)
   const [couponInput, setCouponInput] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -317,6 +318,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     setOnlinePay(null)
     setOnlinePayError('')
     setOnlinePayLoading(true)
+    setTotemPaySecondsLeft(180)
 
     apiFetch<NonNullable<TrackOrderData['online_payment']>>(
       `/api/public/payment/create/${completedOrder.rastreio}`,
@@ -336,6 +338,16 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
         if (!cancelled) setOnlinePayLoading(false)
       })
 
+    const countdown = setInterval(() => {
+      setTotemPaySecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(countdown)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
     const poll = setInterval(() => {
       apiFetch<NonNullable<TrackOrderData['online_payment']>>(
         `/api/public/payment/status/${completedOrder.rastreio}`,
@@ -343,8 +355,9 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
         .then((res) => {
           if (!cancelled) {
             setOnlinePay(res)
-            if (res.status === 'approved') {
+            if (res.status === 'approved' || res.status === 'expired') {
               clearInterval(poll)
+              clearInterval(countdown)
               qc.invalidateQueries({ queryKey: ['admin-orders'] })
             }
           }
@@ -357,8 +370,19 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     return () => {
       cancelled = true
       clearInterval(poll)
+      clearInterval(countdown)
     }
   }, [completedOrder?.rastreio, completedOrder?.paymentMethod, qc])
+
+  // Auto-reset do Totem 4s após expirar o tempo limite de pagamento
+  useEffect(() => {
+    if (!isAwaitingOnlinePay) return
+    if (totemPaySecondsLeft > 0 && onlinePay?.status !== 'expired') return
+    const t = setTimeout(() => {
+      resetForNextCustomer()
+    }, 4000)
+    return () => clearTimeout(t)
+  }, [isAwaitingOnlinePay, totemPaySecondsLeft, onlinePay?.status])
 
   const resetForNextCustomer = () => {
     setCompletedOrder(null)
@@ -1056,46 +1080,55 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
               </div>
 
               <div className="rounded-3xl bg-slate-50 border-2 border-emerald-200 p-5 flex flex-col items-center gap-3">
-                {onlinePayLoading && !onlineQrSrc ? (
-                  <div className="w-48 h-48 rounded-2xl bg-slate-200/70 animate-pulse flex items-center justify-center text-xs font-bold text-slate-500">
-                    Gerando QR Code...
+                {totemPaySecondsLeft <= 0 || onlinePay?.status === 'expired' ? (
+                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-extrabold space-y-1">
+                    <div>Tempo limite esgotado</div>
+                    <p className="text-xs font-medium text-rose-600">
+                      Este pedido foi cancelado automaticamente. Voltando para o início...
+                    </p>
                   </div>
-                ) : onlineQrSrc ? (
-                  <img
-                    src={onlineQrSrc}
-                    alt="QR Code Pagamento"
-                    className="w-52 h-52 rounded-2xl bg-white p-2 border border-slate-200 shadow-sm object-contain"
-                  />
                 ) : (
-                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-                    {onlinePayError || 'Não foi possível gerar o QR Code online.'}
-                  </div>
+                  <>
+                    {onlinePayLoading && !onlineQrSrc ? (
+                      <div className="w-48 h-48 rounded-2xl bg-slate-200/70 animate-pulse flex items-center justify-center text-xs font-bold text-slate-500">
+                        Gerando QR Code...
+                      </div>
+                    ) : onlineQrSrc ? (
+                      <img
+                        src={onlineQrSrc}
+                        alt="QR Code Pagamento"
+                        className="w-52 h-52 rounded-2xl bg-white p-2 border border-slate-200 shadow-sm object-contain"
+                      />
+                    ) : (
+                      <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                        {onlinePayError || 'Não foi possível gerar o QR Code online.'}
+                      </div>
+                    )}
+
+                    <div className="text-lg font-black text-emerald-700 tabular-nums">
+                      Total: {formatBRL(completedOrder.totalCents)}
+                    </div>
+
+                    <div
+                      className={`inline-flex items-center gap-2 text-xs font-extrabold px-3.5 py-1.5 rounded-full border tabular-nums ${
+                        totemPaySecondsLeft <= 60
+                          ? 'text-rose-700 bg-rose-50 border-rose-200'
+                          : 'text-amber-700 bg-amber-50 border-amber-200'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full animate-ping ${
+                          totemPaySecondsLeft <= 60 ? 'bg-rose-500' : 'bg-amber-500'
+                        }`}
+                      />
+                      <span>
+                        Aguardando confirmação automática •{' '}
+                        {String(Math.floor(totemPaySecondsLeft / 60)).padStart(2, '0')}:
+                        {String(totemPaySecondsLeft % 60).padStart(2, '0')}
+                      </span>
+                    </div>
+                  </>
                 )}
-
-                <div className="text-lg font-black text-emerald-700 tabular-nums">
-                  Total: {formatBRL(completedOrder.totalCents)}
-                </div>
-
-                <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-full border border-amber-200">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-                  Aguardando confirmação automática...
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOnlinePayLoading(true)
-                    apiFetch<NonNullable<TrackOrderData['online_payment']>>(
-                      `/api/public/payment/status/${completedOrder.rastreio}`,
-                    )
-                      .then((res) => setOnlinePay(res))
-                      .catch(() => {})
-                      .finally(() => setOnlinePayLoading(false))
-                  }}
-                  className="text-xs font-extrabold text-emerald-700 hover:underline cursor-pointer"
-                >
-                  Já paguei • Verificar agora
-                </button>
               </div>
 
               <div className="grid grid-cols-1 gap-2 pt-1">
