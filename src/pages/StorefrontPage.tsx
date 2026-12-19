@@ -848,9 +848,16 @@ function MobileStorefrontView() {
 
   const addToCart = () => {
     if (!modalProduct) return
-    const chosenAddons = modalProduct.addons.filter((a) =>
-      modalAddons.includes(a.adc_id),
-    )
+    const allModalAddons = [
+      ...modalProduct.addons,
+      ...(modalProduct.groups || []).flatMap((g) => g.addons),
+    ]
+    const seenAddonIds = new Set<number>()
+    const chosenAddons = allModalAddons.filter((a) => {
+      if (!modalAddons.includes(a.adc_id) || seenAddonIds.has(a.adc_id)) return false
+      seenAddonIds.add(a.adc_id)
+      return true
+    })
     const effectiveUnitCents = computeModalUnitCents(modalProduct)
     const extraFlavors = modalFlavorIds
       .map((fid) => products.find((x) => x.prd_id === fid))
@@ -4984,6 +4991,74 @@ function MobileStorefrontView() {
                   )
                 })()}
 
+                {(modalProduct.groups || []).map((grp) => (
+                  <div key={grp.grp_id}>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        {grp.grp_titulo}
+                      </span>
+                      {grp.min_qtd > 0 && (
+                        <span
+                          className="text-[10px] font-extrabold px-2 py-0.5 rounded-full text-white"
+                          style={{ backgroundColor: accent }}
+                        >
+                          Mín. {grp.min_qtd}
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      {grp.addons.map((a) => {
+                        const checked = modalAddons.includes(a.adc_id)
+                        return (
+                          <label
+                            key={`${grp.grp_id}-${a.adc_id}`}
+                            className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
+                              checked
+                                ? isDark
+                                  ? 'bg-neutral-800/80'
+                                  : 'bg-rose-50/40'
+                                : isDark
+                                  ? 'border-neutral-800'
+                                  : 'border-slate-200'
+                            }`}
+                            style={checked ? { borderColor: accent } : undefined}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                style={{ accentColor: accent }}
+                                onChange={(e) =>
+                                  setModalAddons((prev) =>
+                                    e.target.checked
+                                      ? prev.includes(a.adc_id)
+                                        ? prev
+                                        : [...prev, a.adc_id]
+                                      : prev.filter((id) => id !== a.adc_id),
+                                  )
+                                }
+                              />
+                              <span
+                                className={`text-sm font-medium ${
+                                  isDark ? 'text-neutral-100' : 'text-slate-800'
+                                }`}
+                              >
+                                {a.adc_descr}
+                              </span>
+                            </div>
+                            <span
+                              className="text-xs font-bold tabular-nums"
+                              style={{ color: accent }}
+                            >
+                              {a.adc_valor > 0 ? `+${formatBRL(a.adc_valor)}` : 'Grátis'}
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+
                 {modalProduct.addons.length > 0 && (
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
@@ -5082,8 +5157,17 @@ function MobileStorefrontView() {
                   const step = Math.max(1, modalProduct.qtd_step || 1)
                   const minQ = Math.max(step, modalProduct.qtd_min || step)
                   const unitCents = computeModalUnitCents(modalProduct)
-                  const addonsSum = modalProduct.addons
-                    .filter((a) => modalAddons.includes(a.adc_id))
+                  const allModalAddons = [
+                    ...modalProduct.addons,
+                    ...(modalProduct.groups || []).flatMap((g) => g.addons),
+                  ]
+                  const seenAdd = new Set<number>()
+                  const addonsSum = allModalAddons
+                    .filter((a) => {
+                      if (!modalAddons.includes(a.adc_id) || seenAdd.has(a.adc_id)) return false
+                      seenAdd.add(a.adc_id)
+                      return true
+                    })
                     .reduce((s, a) => s + a.adc_valor, 0)
                   return (
                     <>
