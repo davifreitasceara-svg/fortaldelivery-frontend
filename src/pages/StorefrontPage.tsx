@@ -1499,34 +1499,27 @@ function MobileStorefrontView() {
 
           {!is_open && !isMesaMode && !isVendedorMode && (
             <div
-              className={`mt-3 p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+              className={`mt-2.5 px-3 py-2 rounded-xl border flex items-center justify-between gap-2 ${
                 isDark
                   ? 'bg-rose-950/35 border-rose-900/60 text-rose-200'
-                  : 'bg-rose-50 border-rose-200 text-rose-900'
+                  : 'bg-rose-50/90 border-rose-200/80 text-rose-900'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-extrabold leading-tight">
-                    Loja fechada no momento
-                  </div>
-                  <div className="text-[11px] opacity-85 mt-0.5">
-                    {data.next_open_label || 'Confira nossos horários de funcionamento'}
-                    {store.enable_agendamento
-                      ? ' • Você pode agendar seu pedido!'
-                      : ' • Apenas visualização do cardápio'}
-                  </div>
-                </div>
+              <div className="flex items-center gap-2 min-w-0 text-[11px] sm:text-xs">
+                <Clock className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                <span className="truncate">
+                  <b className="font-extrabold">Fechado</b>
+                  {' · '}
+                  {data.next_open_label ||
+                    (store.enable_agendamento ? 'Agendamento disponível' : 'Apenas visualização')}
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setHoursModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 cursor-pointer transition"
+                className="text-[11px] font-extrabold text-rose-600 hover:underline shrink-0 cursor-pointer"
               >
-                Ver horários
+                Horários
               </button>
             </div>
           )}
