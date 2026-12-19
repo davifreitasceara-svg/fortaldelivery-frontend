@@ -172,6 +172,7 @@ function MobileStorefrontView() {
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
   const [customerModalAddAddr, setCustomerModalAddAddr] = useState(false)
   const [loyaltyCardModalOpen, setLoyaltyCardModalOpen] = useState(false)
+  const [openLoyaltyAfterLogin, setOpenLoyaltyAfterLogin] = useState(false)
   const [ordersSheetOpen, setOrdersSheetOpen] = useState(false)
   const [locationConfirmed, setLocationConfirmed] = useState(false)
   const [uberPickupMode, setUberPickupMode] = useState(false)
@@ -360,6 +361,11 @@ function MobileStorefrontView() {
       localStorage.setItem(`fortal_customer_token_${sigla}`, res.session_token)
     }
     applyCustomerToCheckout(res)
+    if (openLoyaltyAfterLogin) {
+      setOpenLoyaltyAfterLogin(false)
+      setCustomerModalOpen(false)
+      setLoyaltyCardModalOpen(true)
+    }
   }
 
   const handleCustomerLogout = () => {
@@ -449,7 +455,8 @@ function MobileStorefrontView() {
                 })()
               : null,
           cupom: appliedCoupon?.cupom || null,
-          use_loyalty_points: useLoyaltyPoints,
+          use_loyalty_points: Boolean(customerSession?.customer && useLoyaltyPoints),
+          customer_session_token: customerSession?.session_token || undefined,
           bairro_id:
             !isMesaMode && deliveryType === 'entrega' && bairroId
               ? Number(bairroId)
@@ -1738,10 +1745,18 @@ function MobileStorefrontView() {
                   const lightBg = isLightHex(cardBg)
                   const lightAccent = isLightHex(cardAccent)
                   const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || (isStamps ? 10 : 100))
+                  const isLogged = Boolean(customerSession?.customer)
                   return (
                     <button
                       type="button"
-                      onClick={() => setLoyaltyCardModalOpen(true)}
+                      onClick={() => {
+                        if (isLogged) {
+                          setLoyaltyCardModalOpen(true)
+                        } else {
+                          setOpenLoyaltyAfterLogin(true)
+                          setCustomerModalOpen(true)
+                        }
+                      }}
                       className="w-full sm:w-auto inline-flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl text-left cursor-pointer transition hover:brightness-105 active:scale-[0.99] relative overflow-hidden"
                       style={{
                         background: lightBg
@@ -1772,7 +1787,7 @@ function MobileStorefrontView() {
                             {cardTitle}
                           </div>
                           <div className="text-xs font-extrabold truncate">
-                            {customerSession?.customer ? (
+                            {isLogged ? (
                               <>
                                 {customerPoints}/{goal} {unitShort}
                                 {canRedeemLoyalty
@@ -1781,7 +1796,7 @@ function MobileStorefrontView() {
                               </>
                             ) : (
                               <>
-                                Junte {goal} {unitShort} e ganhe {formatBRL(loyaltyCfg.valor_desconto_cents)} OFF
+                                Faça login para salvar seu cartão ({goal} {unitShort} = {formatBRL(loyaltyCfg.valor_desconto_cents)} OFF)
                               </>
                             )}
                           </div>
@@ -1794,7 +1809,7 @@ function MobileStorefrontView() {
                           color: lightAccent ? '#09090b' : '#ffffff',
                         }}
                       >
-                        Acessar meu cartão →
+                        {isLogged ? 'Acessar meu cartão →' : 'Entrar e ativar →'}
                       </span>
                     </button>
                   )
@@ -3829,8 +3844,8 @@ function MobileStorefrontView() {
         </div>
       )}
 
-      {/* Modal Cartão Fidelidade Digital */}
-      {loyaltyCardModalOpen && loyaltyCfg?.ativo && (() => {
+      {/* Modal Cartão Fidelidade Digital (somente para cliente logado) */}
+      {loyaltyCardModalOpen && loyaltyCfg?.ativo && Boolean(customerSession?.customer) && (() => {
         const isStamps = loyaltyCfg.modo === 'carimbos'
         const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || (isStamps ? 10 : 100))
         const pts = customerPoints
@@ -3986,6 +4001,7 @@ function MobileStorefrontView() {
           onClose={() => {
             setCustomerModalOpen(false)
             setCustomerModalAddAddr(false)
+            setOpenLoyaltyAfterLogin(false)
           }}
         />
       )}
@@ -5992,7 +6008,7 @@ function MobileStorefrontView() {
                         </div>
                       )}
 
-                      {/* Cartão Fidelidade (Carimbos ou Pontos & Resgate Automático) */}
+                      {/* Cartão Fidelidade (somente ativo quando cliente está logado) */}
                       {loyaltyCfg?.ativo && (() => {
                         const isStamps = loyaltyCfg.modo === 'carimbos'
                         const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || (isStamps ? 10 : 100))
@@ -6009,30 +6025,45 @@ function MobileStorefrontView() {
                         const unitLabel = isStamps ? 'carimbos' : 'pts'
                         const stampSlots = Math.min(goal, 12)
                         const filledSlots = Math.min(stampSlots, customerPoints)
+
+                        if (!customerSession?.customer) {
+                          return (
+                            <div className="p-3.5 rounded-2xl bg-slate-900 text-white border border-slate-700/80 flex items-center justify-between gap-3 shadow-xs">
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="text-xs font-extrabold flex items-center gap-1.5 text-amber-300">
+                                  <Star className="w-3.5 h-3.5 fill-amber-300 shrink-0" />
+                                  {loyaltyCfg.cartao_titulo || 'Cartão Fidelidade'}
+                                </div>
+                                <p className="text-[11px] text-slate-300 leading-snug">
+                                  Entre na sua conta para salvar{' '}
+                                  {isStamps ? 'seus carimbos' : 'seus pontos'} neste pedido e resgatar{' '}
+                                  <b className="text-white">{formatBRL(loyaltyCfg.valor_desconto_cents)} OFF</b>.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setCustomerModalOpen(true)}
+                                className="shrink-0 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black cursor-pointer transition"
+                              >
+                                Entrar
+                              </button>
+                            </div>
+                          )
+                        }
+
                         return (
                           <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200 space-y-2.5 shadow-2xs">
                             <div className="flex items-center justify-between gap-2">
                               <div className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
                                 <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-                                Cartão Fidelidade
+                                {loyaltyCfg.cartao_titulo || 'Cartão Fidelidade'}
                               </div>
-                              {customerSession?.customer ? (
-                                <span className="px-2.5 py-0.5 rounded-full bg-amber-200/90 text-amber-950 text-[11px] font-extrabold tabular-nums">
-                                  {customerPoints}/{goal} {unitLabel}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setCustomerModalOpen(true)}
-                                  className="text-[11px] font-extrabold text-amber-800 underline cursor-pointer"
-                                >
-                                  {isStamps ? 'Entrar para carimbar' : 'Entrar para pontuar'}
-                                </button>
-                              )}
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-200/90 text-amber-950 text-[11px] font-extrabold tabular-nums">
+                                {customerPoints}/{goal} {unitLabel}
+                              </span>
                             </div>
 
-                            {customerSession?.customer && (
-                              isStamps ? (
+                            {isStamps ? (
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {Array.from({ length: stampSlots }).map((_, idx) => {
                                     const filled = idx < filledSlots
@@ -6066,8 +6097,7 @@ function MobileStorefrontView() {
                                     style={{ width: `${Math.max(4, pct)}%` }}
                                   />
                                 </div>
-                              )
-                            )}
+                              )}
 
                             {canRedeemLoyalty ? (
                               <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border-2 border-emerald-300 cursor-pointer shadow-2xs">
