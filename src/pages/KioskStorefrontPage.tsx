@@ -27,7 +27,7 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react'
-import { apiFetch, Combo, getStoredUser, Storefront } from '../lib/api'
+import { apiFetch, Combo, getStoredUser, Storefront, TrackOrderData } from '../lib/api'
 import { formatBRL, parseReaisToCents } from '../lib/format'
 import {
   buildHighResQrUrl,
@@ -197,7 +197,10 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
-  const [payment, setPayment] = useState<'pix' | 'dinheiro' | 'debito' | 'credito' | 'vale'>('pix')
+  const [payment, setPayment] = useState<string>('pix')
+  const [onlinePay, setOnlinePay] = useState<TrackOrderData['online_payment']>(null)
+  const [onlinePayLoading, setOnlinePayLoading] = useState(false)
+  const [onlinePayError, setOnlinePayError] = useState('')
   const [showCoupon, setShowCoupon] = useState(false)
   const [couponInput, setCouponInput] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -215,6 +218,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     totalCents: number
     customerName: string
     attendantName: string
+    paymentMethod: string
     paymentLabel: string
     paymentRegistered: boolean
     trocoCents: number
@@ -280,8 +284,15 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     }
   }, [isTotemMode, welcomeScreen, completedOrder])
 
+  const isAwaitingOnlinePay = Boolean(
+    completedOrder &&
+      (completedOrder.paymentMethod === 'pix_online' ||
+        completedOrder.paymentMethod === 'cartao_online') &&
+      onlinePay?.status !== 'approved',
+  )
+
   useEffect(() => {
-    if (!completedOrder) return
+    if (!completedOrder || isAwaitingOnlinePay) return
     setResetCountdown(15)
     const interval = setInterval(() => {
       setResetCountdown((c) => {
@@ -294,15 +305,71 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
       })
     }, 1000)
     return () => clearInterval(interval)
-  }, [completedOrder])
+  }, [completedOrder, isAwaitingOnlinePay])
+
+  // Cria cobrança oficial no Mercado Pago / PagSeguro e consulta confirmação automática no Totem
+  useEffect(() => {
+    if (!completedOrder) return
+    const pm = completedOrder.paymentMethod
+    if (pm !== 'pix_online' && pm !== 'cartao_online') return
+
+    let cancelled = false
+    setOnlinePay(null)
+    setOnlinePayError('')
+    setOnlinePayLoading(true)
+
+    apiFetch<NonNullable<TrackOrderData['online_payment']>>(
+      `/api/public/payment/create/${completedOrder.rastreio}`,
+      { method: 'POST' },
+    )
+      .then((res) => {
+        if (!cancelled) setOnlinePay(res)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setOnlinePayError(
+            err instanceof Error ? err.message : 'Erro ao gerar cobrança online',
+          )
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setOnlinePayLoading(false)
+      })
+
+    const poll = setInterval(() => {
+      apiFetch<NonNullable<TrackOrderData['online_payment']>>(
+        `/api/public/payment/status/${completedOrder.rastreio}`,
+      )
+        .then((res) => {
+          if (!cancelled) {
+            setOnlinePay(res)
+            if (res.status === 'approved') {
+              clearInterval(poll)
+              qc.invalidateQueries({ queryKey: ['admin-orders'] })
+            }
+          }
+        })
+        .catch(() => {
+          // ignore transient poll errors
+        })
+    }, 3000)
+
+    return () => {
+      cancelled = true
+      clearInterval(poll)
+    }
+  }, [completedOrder?.rastreio, completedOrder?.paymentMethod, qc])
 
   const resetForNextCustomer = () => {
     setCompletedOrder(null)
+    setOnlinePay(null)
+    setOnlinePayError('')
+    setOnlinePayLoading(false)
     setCheckoutOpen(false)
     setCart([])
     setCustomerName('')
     setCustomerPhone('')
-    setPayment('pix')
+    setPayment(availablePaymentOptions[0]?.id || 'pix')
     setCashReceived('')
     setCouponInput('')
     setAppliedCoupon(null)
@@ -345,11 +412,183 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
       ? receivedCents - totalCents
       : 0
 
-  const paymentLabels: Record<typeof payment, string> = {
+  const availablePaymentOptions = useMemo(() => {
+    const payCfg = data?.payments
+    const gw = payCfg?.gateway
+    const gwPolicy = isBalcaoMode ? 'optional' : gw?.policy || 'optional'
+    const hasActiveGateway =
+      gw?.active_provider === 'mercadopago' || gw?.active_provider === 'pagseguro'
+    const matrix = payCfg?.formas_pagamento || {}
+
+    const checkAllowed = (key: string, fallbackFlag: boolean): boolean => {
+      const row = matrix[key]
+      if (!row) return fallbackFlag
+      if (row.habilitado === false) return false
+      return row.retirada !== false
+    }
+    const getMomento = (
+      key: string,
+      defaultMomento: 'online' | 'presencial',
+    ): 'online' | 'presencial' => {
+      const m = matrix[key]?.momento
+      return m === 'online' || m === 'presencial' ? m : defaultMomento
+    }
+
+    const opts: Array<{
+      id: string
+      label: string
+      shortLabel: string
+      momento: 'online' | 'presencial'
+      icon: typeof QrCode
+    }> = []
+
+    // Opções Online do Gateway (Mercado Pago / PagSeguro)
+    if (!isBalcaoMode && gwPolicy !== 'presencial_only' && hasActiveGateway) {
+      if (gw?.accept_online_pix !== false) {
+        opts.push({
+          id: 'pix_online',
+          label: 'PIX Online',
+          shortLabel: 'PIX Online',
+          momento: 'online',
+          icon: QrCode,
+        })
+      }
+      if (gw?.accept_online_card !== false) {
+        opts.push({
+          id: 'cartao_online',
+          label: 'Cartão Online',
+          shortLabel: 'Cartão',
+          momento: 'online',
+          icon: CreditCard,
+        })
+      }
+    } else if (gwPolicy !== 'presencial_only') {
+      if ((payCfg?.aceita_pix ?? true) && checkAllowed('pix', true)) {
+        const m = getMomento('pix', 'online')
+        if (m === 'online') {
+          opts.push({
+            id: 'pix',
+            label: 'PIX',
+            shortLabel: 'PIX',
+            momento: 'online',
+            icon: QrCode,
+          })
+        }
+      }
+    }
+
+    if (
+      gwPolicy !== 'presencial_only' &&
+      payCfg?.enable_picpay &&
+      Boolean(payCfg.picpay?.trim()) &&
+      checkAllowed('picpay', true)
+    ) {
+      const m = getMomento('picpay', 'online')
+      if (m === 'online' || gwPolicy !== 'mandatory') {
+        opts.push({
+          id: 'picpay',
+          label: 'PicPay',
+          shortLabel: 'PicPay',
+          momento: m,
+          icon: QrCode,
+        })
+      }
+    }
+
+    // Opções presenciais (Caixa / Maquininha)
+    if (gwPolicy !== 'mandatory' || isBalcaoMode) {
+      if (
+        (payCfg?.aceita_pix ?? true) &&
+        checkAllowed('pix', true) &&
+        !opts.some((o) => o.id === 'pix') &&
+        (isBalcaoMode || getMomento('pix', 'online') === 'presencial')
+      ) {
+        opts.push({
+          id: 'pix',
+          label: 'PIX',
+          shortLabel: 'PIX',
+          momento: 'presencial',
+          icon: QrCode,
+        })
+      }
+      if ((payCfg?.aceita_cartao ?? true) && checkAllowed('credito', true)) {
+        opts.push({
+          id: 'credito',
+          label: 'Crédito',
+          shortLabel: 'Crédito',
+          momento: getMomento('credito', 'presencial'),
+          icon: CreditCard,
+        })
+      }
+      if ((payCfg?.aceita_cartao ?? true) && checkAllowed('debito', true)) {
+        opts.push({
+          id: 'debito',
+          label: 'Débito',
+          shortLabel: 'Débito',
+          momento: getMomento('debito', 'presencial'),
+          icon: CreditCard,
+        })
+      }
+      if ((payCfg?.aceita_dinheiro ?? true) && checkAllowed('dinheiro', true)) {
+        opts.push({
+          id: 'dinheiro',
+          label: 'Dinheiro',
+          shortLabel: 'Dinheiro',
+          momento: getMomento('dinheiro', 'presencial'),
+          icon: Banknote,
+        })
+      }
+      if (checkAllowed('vale_refeicao', false)) {
+        opts.push({
+          id: 'vale_refeicao',
+          label: 'Vale Refeição',
+          shortLabel: 'VR',
+          momento: getMomento('vale_refeicao', 'presencial'),
+          icon: ShoppingBag,
+        })
+      }
+      if (checkAllowed('vale_alimentacao', false)) {
+        opts.push({
+          id: 'vale_alimentacao',
+          label: 'Vale Aliment.',
+          shortLabel: 'VA',
+          momento: getMomento('vale_alimentacao', 'presencial'),
+          icon: ShoppingBag,
+        })
+      }
+    }
+
+    if (opts.length === 0) {
+      opts.push(
+        { id: 'pix', label: 'PIX', shortLabel: 'PIX', momento: 'online', icon: QrCode },
+        { id: 'credito', label: 'Crédito', shortLabel: 'Crédito', momento: 'presencial', icon: CreditCard },
+        { id: 'debito', label: 'Débito', shortLabel: 'Débito', momento: 'presencial', icon: CreditCard },
+        { id: 'dinheiro', label: 'Dinheiro', shortLabel: 'Dinheiro', momento: 'presencial', icon: Banknote },
+      )
+    }
+
+    return opts
+  }, [data?.payments, isBalcaoMode])
+
+  useEffect(() => {
+    if (
+      availablePaymentOptions.length > 0 &&
+      !availablePaymentOptions.some((o) => o.id === payment)
+    ) {
+      setPayment(availablePaymentOptions[0].id)
+    }
+  }, [availablePaymentOptions, payment])
+
+  const paymentLabels: Record<string, string> = {
+    pix_online: 'PIX Online (aprovação automática)',
+    cartao_online: 'Cartão Online',
     pix: 'PIX',
+    picpay: 'PicPay',
     dinheiro: 'Dinheiro',
     debito: 'Cartão de Débito',
     credito: 'Cartão de Crédito',
+    vale_refeicao: 'Vale Refeição',
+    vale_alimentacao: 'Vale Alimentação',
     vale: 'Vale Alimentação/Refeição',
   }
 
@@ -429,7 +668,8 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
         customerName:
           customerName.trim() || (isBalcaoMode ? 'Consumidor Balcão' : 'Cliente'),
         attendantName: isBalcaoMode ? attendantName.trim() : '',
-        paymentLabel: paymentLabels[payment],
+        paymentMethod: payment,
+        paymentLabel: paymentLabels[payment] || payment,
         paymentRegistered: isBalcaoMode ? paymentRegistered : false,
         trocoCents,
         items: [...cart],
@@ -776,81 +1016,176 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
   if (completedOrder) {
     const trackUrl = `${window.location.origin}/pedido/${completedOrder.rastreio}`
     const qrUrl = buildHighResQrUrl(trackUrl)
+    const isOnlineGatewayOrder =
+      completedOrder.paymentMethod === 'pix_online' ||
+      completedOrder.paymentMethod === 'cartao_online'
+    const isOnlineApproved = onlinePay?.status === 'approved'
+    const waitingGateway = isOnlineGatewayOrder && !isOnlineApproved
+    const gatewayProvName =
+      (onlinePay?.provider || data?.payments?.gateway?.active_provider) === 'pagseguro'
+        ? 'PagSeguro'
+        : 'Mercado Pago'
+    const onlineQrSrc = onlinePay?.qr_code_base64
+      ? `data:image/png;base64,${onlinePay.qr_code_base64}`
+      : onlinePay?.qr_code
+        ? buildHighResQrUrl(onlinePay.qr_code)
+        : onlinePay?.checkout_url
+          ? buildHighResQrUrl(onlinePay.checkout_url)
+          : ''
+
     return (
       <div className="h-dvh w-screen max-w-full overflow-y-auto bg-gradient-to-br from-emerald-950 via-slate-950 to-slate-950 text-white flex items-center justify-center p-4 sm:p-6">
         <div className="bg-white text-slate-900 rounded-[32px] shadow-2xl max-w-lg w-full p-6 sm:p-8 text-center space-y-5 my-auto animate-[fadeIn_0.2s_ease-out]">
-          <div className="w-20 h-20 rounded-3xl bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
-            <CheckCircle2 className="w-11 h-11" />
-          </div>
-
-          <div>
-            <span className="text-xs font-extrabold uppercase tracking-widest text-emerald-600">
-              {isBalcaoMode
-                ? 'Pedido Balcão Registrado no Painel & Financeiro!'
-                : 'Pedido Enviado para a Cozinha!'}
-            </span>
-            <h1 className="text-3xl font-extrabold text-slate-900 mt-1">
-              {isBalcaoMode
-                ? completedOrder.customerName
-                : `Obrigado, ${completedOrder.customerName}!`}
-            </h1>
-            {completedOrder.attendantName && (
-              <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
-                <UserCheck className="w-3.5 h-3.5 text-[#bd1826]" />
-                Atendente: {completedOrder.attendantName} • Origem: Balcão
+          {waitingGateway ? (
+            <>
+              <div className="w-16 h-16 rounded-3xl bg-amber-100 text-amber-600 mx-auto flex items-center justify-center">
+                <QrCode className="w-9 h-9" />
               </div>
-            )}
-          </div>
-
-          <div className="rounded-3xl bg-gradient-to-r from-[#bd1826] to-[#e87238] text-white p-6 shadow-lg">
-            <div className="text-xs font-extrabold uppercase tracking-widest text-white/80">
-              Número do Pedido para Retirada
-            </div>
-            <div className="text-6xl font-black tracking-tight mt-1">
-              #{completedOrder.pedido_sequencial}
-            </div>
-            <div className="text-sm font-bold text-white/90 mt-2">
-              Total: {formatBRL(completedOrder.totalCents)} • {completedOrder.paymentLabel}
-              {completedOrder.paymentRegistered ? ' (Pago)' : ''}
-            </div>
-            {completedOrder.trocoCents > 0 && (
-              <div className="inline-block mt-2 px-3 py-1 rounded-xl bg-black/25 text-xs font-extrabold">
-                Troco: {formatBRL(completedOrder.trocoCents)}
+              <div>
+                <span className="text-xs font-extrabold uppercase tracking-widest text-amber-600">
+                  Aguardando Pagamento • {gatewayProvName}
+                </span>
+                <h1 className="text-2xl font-extrabold text-slate-900 mt-1">
+                  {completedOrder.paymentMethod === 'pix_online'
+                    ? 'Escaneie o QR Code PIX para pagar'
+                    : 'Escaneie para pagar com Cartão'}
+                </h1>
+                <p className="text-xs text-slate-500 mt-1">
+                  Assim que o pagamento for confirmado, sua senha <b>#{completedOrder.pedido_sequencial}</b> vai direto para a cozinha!
+                </p>
               </div>
-            )}
-          </div>
 
-          <div className="flex items-center justify-center gap-4 bg-slate-50 rounded-2xl p-4 border border-slate-200">
-            <img
-              src={qrUrl}
-              alt="QR Acompanhar Pedido"
-              className="w-24 h-24 rounded-xl border border-slate-200 bg-white p-1"
-            />
-            <div className="text-left text-xs text-slate-600 space-y-1">
-              <div className="font-extrabold text-slate-900 text-sm">
-                Acompanhe no seu celular
+              <div className="rounded-3xl bg-slate-50 border-2 border-emerald-200 p-5 flex flex-col items-center gap-3">
+                {onlinePayLoading && !onlineQrSrc ? (
+                  <div className="w-48 h-48 rounded-2xl bg-slate-200/70 animate-pulse flex items-center justify-center text-xs font-bold text-slate-500">
+                    Gerando QR Code...
+                  </div>
+                ) : onlineQrSrc ? (
+                  <img
+                    src={onlineQrSrc}
+                    alt="QR Code Pagamento"
+                    className="w-52 h-52 rounded-2xl bg-white p-2 border border-slate-200 shadow-sm object-contain"
+                  />
+                ) : (
+                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                    {onlinePayError || 'Não foi possível gerar o QR Code online.'}
+                  </div>
+                )}
+
+                <div className="text-lg font-black text-emerald-700 tabular-nums">
+                  Total: {formatBRL(completedOrder.totalCents)}
+                </div>
+
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-full border border-amber-200">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                  Aguardando confirmação automática...
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnlinePayLoading(true)
+                    apiFetch<NonNullable<TrackOrderData['online_payment']>>(
+                      `/api/public/payment/status/${completedOrder.rastreio}`,
+                    )
+                      .then((res) => setOnlinePay(res))
+                      .catch(() => {})
+                      .finally(() => setOnlinePayLoading(false))
+                  }}
+                  className="text-xs font-extrabold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  Já paguei • Verificar agora
+                </button>
               </div>
-              <p>Aponte a câmera para o QR Code e veja quando seu pedido ficar pronto.</p>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-2">
-            <button
-              type="button"
-              onClick={printKioskTicket}
-              className="group py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Printer className="w-4 h-4 anim-print" />
-              Imprimir Senha
-            </button>
-            <button
-              type="button"
-              onClick={resetForNextCustomer}
-              className="py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold cursor-pointer"
-            >
-              Novo Pedido ({resetCountdown}s)
-            </button>
-          </div>
+              <div className="grid grid-cols-1 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={resetForNextCustomer}
+                  className="py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer"
+                >
+                  Cancelar e iniciar novo pedido
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="w-20 h-20 rounded-3xl bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
+                <CheckCircle2 className="w-11 h-11" />
+              </div>
+
+              <div>
+                <span className="text-xs font-extrabold uppercase tracking-widest text-emerald-600">
+                  {isOnlineApproved
+                    ? 'Pagamento Aprovado • Pedido Enviado para a Cozinha!'
+                    : isBalcaoMode
+                      ? 'Pedido Balcão Registrado no Painel & Financeiro!'
+                      : 'Pedido Enviado para a Cozinha!'}
+                </span>
+                <h1 className="text-3xl font-extrabold text-slate-900 mt-1">
+                  {isBalcaoMode
+                    ? completedOrder.customerName
+                    : `Obrigado, ${completedOrder.customerName}!`}
+                </h1>
+                {completedOrder.attendantName && (
+                  <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+                    <UserCheck className="w-3.5 h-3.5 text-[#bd1826]" />
+                    Atendente: {completedOrder.attendantName} • Origem: Balcão
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-3xl bg-gradient-to-r from-[#bd1826] to-[#e87238] text-white p-6 shadow-lg">
+                <div className="text-xs font-extrabold uppercase tracking-widest text-white/80">
+                  Número do Pedido para Retirada
+                </div>
+                <div className="text-6xl font-black tracking-tight mt-1">
+                  #{completedOrder.pedido_sequencial}
+                </div>
+                <div className="text-sm font-bold text-white/90 mt-2">
+                  Total: {formatBRL(completedOrder.totalCents)} • {completedOrder.paymentLabel}
+                  {completedOrder.paymentRegistered || isOnlineApproved ? ' (Pago)' : ''}
+                </div>
+                {completedOrder.trocoCents > 0 && (
+                  <div className="inline-block mt-2 px-3 py-1 rounded-xl bg-black/25 text-xs font-extrabold">
+                    Troco: {formatBRL(completedOrder.trocoCents)}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-center gap-4 bg-slate-50 rounded-2xl p-4 border border-slate-200">
+                <img
+                  src={qrUrl}
+                  alt="QR Acompanhar Pedido"
+                  className="w-24 h-24 rounded-xl border border-slate-200 bg-white p-1"
+                />
+                <div className="text-left text-xs text-slate-600 space-y-1">
+                  <div className="font-extrabold text-slate-900 text-sm">
+                    Acompanhe no seu celular
+                  </div>
+                  <p>Aponte a câmera para o QR Code e veja quando seu pedido ficar pronto.</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={printKioskTicket}
+                  className="group py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 anim-print" />
+                  Imprimir Senha
+                </button>
+                <button
+                  type="button"
+                  onClick={resetForNextCustomer}
+                  className="py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold cursor-pointer"
+                >
+                  Novo Pedido ({resetCountdown}s)
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     )
@@ -1773,15 +2108,8 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                   </button>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5">
-                  {(
-                    [
-                      { id: 'pix', label: 'PIX', icon: QrCode },
-                      { id: 'credito', label: 'Crédito', icon: CreditCard },
-                      { id: 'debito', label: 'Débito', icon: CreditCard },
-                      { id: 'dinheiro', label: 'Dinheiro', icon: Banknote },
-                    ] as const
-                  ).map((opt) => {
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                  {availablePaymentOptions.map((opt) => {
                     const Icon = opt.icon
                     const active = payment === opt.id
                     return (
@@ -1796,7 +2124,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
-                        <span>{opt.label}</span>
+                        <span className="truncate max-w-full">{opt.shortLabel}</span>
                       </button>
                     )
                   })}
@@ -2434,70 +2762,112 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-extrabold uppercase text-slate-600 mb-2">
+              <div className="space-y-3">
+                <label className="block text-xs font-extrabold uppercase text-slate-600">
                   Forma de Pagamento
                 </label>
                 {(() => {
-                  const pCfg = data.payments
-                  const allMethods = [
-                    {
-                      id: 'pix' as const,
-                      label: 'PIX',
-                      icon: QrCode,
-                      enabled: pCfg ? pCfg.aceita_pix !== false : true,
-                    },
-                    {
-                      id: 'debito' as const,
-                      label: 'Débito',
-                      icon: CreditCard,
-                      enabled: pCfg ? pCfg.aceita_cartao !== false : true,
-                    },
-                    {
-                      id: 'credito' as const,
-                      label: 'Crédito',
-                      icon: CreditCard,
-                      enabled: pCfg ? pCfg.aceita_cartao !== false : true,
-                    },
-                    {
-                      id: 'dinheiro' as const,
-                      label: 'Dinheiro',
-                      icon: Banknote,
-                      enabled: pCfg ? pCfg.aceita_dinheiro !== false : true,
-                    },
-                    {
-                      id: 'vale' as const,
-                      label: 'Vale',
-                      icon: ShoppingBag,
-                      enabled: pCfg ? pCfg.aceita_cartao !== false : true,
-                    },
-                  ].filter((m) => m.enabled)
+                  const onlineOpts = availablePaymentOptions.filter((o) => o.momento === 'online')
+                  const presentialOpts = availablePaymentOptions.filter(
+                    (o) => o.momento === 'presencial',
+                  )
+                  const gwName =
+                    data.payments?.gateway?.active_provider === 'mercadopago'
+                      ? 'Mercado Pago'
+                      : data.payments?.gateway?.active_provider === 'pagseguro'
+                        ? 'PagSeguro'
+                        : ''
 
                   return (
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                      {allMethods.map((pm) => {
-                        const Icon = pm.icon
-                        const active = payment === pm.id
-                        return (
-                          <button
-                            key={pm.id}
-                            type="button"
-                            onClick={() => setPayment(pm.id)}
-                            className={`py-3 px-2 rounded-2xl border-2 flex flex-col items-center gap-1 text-[11px] font-extrabold transition cursor-pointer ${
-                              active
-                                ? 'border-[#bd1826] bg-rose-50 text-[#bd1826]'
-                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4" />
-                            {pm.label}
-                          </button>
-                        )
-                      })}
+                    <div className="space-y-3">
+                      {onlineOpts.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                            <span>⚡ Pagar Agora no Totem</span>
+                            {gwName && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200">
+                                {gwName}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            {onlineOpts.map((pm) => {
+                              const Icon = pm.icon
+                              const active = payment === pm.id
+                              return (
+                                <button
+                                  key={pm.id}
+                                  type="button"
+                                  onClick={() => setPayment(pm.id)}
+                                  className={`py-3 px-3 rounded-2xl border-2 flex items-center justify-center gap-2 text-xs font-extrabold transition cursor-pointer ${
+                                    active
+                                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800 shadow-xs'
+                                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <Icon className="w-4 h-4 shrink-0" />
+                                  <span>{pm.label}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {presentialOpts.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                            🏪 Pagar no Caixa / Maquininha
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {presentialOpts.map((pm) => {
+                              const Icon = pm.icon
+                              const active = payment === pm.id
+                              return (
+                                <button
+                                  key={pm.id}
+                                  type="button"
+                                  onClick={() => setPayment(pm.id)}
+                                  className={`py-3 px-2 rounded-2xl border-2 flex flex-col items-center gap-1 text-[11px] font-extrabold transition cursor-pointer ${
+                                    active
+                                      ? 'border-[#bd1826] bg-rose-50 text-[#bd1826]'
+                                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <Icon className="w-4 h-4" />
+                                  <span className="text-center leading-tight">{pm.label}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )
                 })()}
               </div>
+
+              {payment === 'pix_online' && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50/90 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                  <div className="font-extrabold">
+                    ⚡ PIX Online com aprovação automática
+                  </div>
+                  <p className="text-[11px] text-emerald-800 leading-relaxed">
+                    Ao confirmar, geraremos o <b>QR Code PIX oficial</b> na tela. Assim que você pagar, o pedido vai direto para a cozinha!
+                  </p>
+                </div>
+              )}
+
+              {payment === 'cartao_online' && (
+                <div className="p-3.5 rounded-2xl bg-sky-50/90 border border-sky-200 text-xs text-sky-900 space-y-1">
+                  <div className="font-extrabold">
+                    💳 Cartão Online (QR Code seguro)
+                  </div>
+                  <p className="text-[11px] text-sky-800 leading-relaxed">
+                    Ao confirmar, exibiremos o QR Code seguro para pagamento com Cartão de Crédito ou Débito direto pelo seu celular.
+                  </p>
+                </div>
+              )}
 
               {payment === 'pix' && data.payments?.chave_pix && (
                 <div className="p-3.5 rounded-2xl bg-emerald-50/90 border border-emerald-200 flex items-center gap-3">
