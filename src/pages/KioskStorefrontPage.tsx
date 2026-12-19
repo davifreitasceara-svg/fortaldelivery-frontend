@@ -42,9 +42,84 @@ interface CartEntry {
   name: string
   img: string
   unitCents: number
+  size_label?: string
   addons: Array<{ adc_id: number; adc_descr: string; adc_valor: number }>
   obs: string
   qtd: number
+}
+
+interface ParsedProductCfg {
+  only_addon?: boolean
+  volumes?: string[]
+  versions?: string[]
+  size_prices?: Record<string, number>
+  quick_options?: string[]
+}
+
+function parseProductCfg(p: Storefront['products'][number]): ParsedProductCfg {
+  if (!p.config_json) return {}
+  try {
+    return JSON.parse(p.config_json) || {}
+  } catch {
+    return {}
+  }
+}
+
+function getEffectiveProductPrice(p: Storefront['products'][number]): {
+  priceCents: number
+  originalCents: number
+  hasPromo: boolean
+  isFrom: boolean
+  sizes: Array<{ label: string; cents: number }>
+  versions: string[]
+  quickOptions: string[]
+} {
+  const cfg = parseProductCfg(p)
+  const promo = p.prd_preco_promo || 0
+  const hasPromo = promo > 0 && promo < p.prd_preco
+  const basePrice = hasPromo ? promo : p.prd_preco
+
+  const rawVolumes = Array.isArray(cfg.volumes) ? cfg.volumes.filter((v) => String(v).trim()) : []
+  const sp = cfg.size_prices && typeof cfg.size_prices === 'object' ? cfg.size_prices : {}
+  const spEntries = Object.entries(sp)
+    .map(([label, cents]) => ({ label: String(label).trim(), cents: Number(cents) || 0 }))
+    .filter((x) => x.label && x.cents > 0)
+
+  const sizes: Array<{ label: string; cents: number }> =
+    spEntries.length > 0
+      ? spEntries
+      : rawVolumes.map((v) => ({ label: String(v).trim(), cents: basePrice }))
+
+  const versions = Array.isArray(cfg.versions)
+    ? cfg.versions.map((v) => String(v).trim()).filter(Boolean)
+    : []
+  const quickOptions = Array.isArray(cfg.quick_options)
+    ? cfg.quick_options.map((v) => String(v).trim()).filter(Boolean)
+    : []
+
+  if (sizes.length > 0 && spEntries.length > 0) {
+    const minCents = Math.min(...sizes.map((s) => s.cents))
+    const maxCents = Math.max(...sizes.map((s) => s.cents))
+    return {
+      priceCents: minCents,
+      originalCents: p.prd_preco,
+      hasPromo: false,
+      isFrom: maxCents > minCents || p.prd_apartir === 1,
+      sizes,
+      versions,
+      quickOptions,
+    }
+  }
+
+  return {
+    priceCents: basePrice,
+    originalCents: p.prd_preco,
+    hasPromo,
+    isFrom: p.prd_apartir === 1,
+    sizes,
+    versions,
+    quickOptions,
+  }
 }
 
 function resolveImg(img: string | null | undefined): string | null {
@@ -99,6 +174,9 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     null,
   )
   const [modalAddons, setModalAddons] = useState<number[]>([])
+  const [modalSize, setModalSize] = useState<string>('')
+  const [modalVersion, setModalVersion] = useState<string>('')
+  const [modalQuickOpt, setModalQuickOpt] = useState<string>('')
   const [modalObs, setModalObs] = useState('')
   const [modalQtd, setModalQtd] = useState(1)
 
@@ -154,6 +232,18 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     document.addEventListener('fullscreenchange', onFsChange)
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
+
+  // Sincronização em tempo real com alterações de preços, fotos, categorias e pagamentos no Admin
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const ch = new BroadcastChannel('fortal-live-sync')
+    ch.onmessage = (ev) => {
+      if (ev.data?.type === 'storefront-updated') {
+        qc.invalidateQueries({ queryKey: ['storefront', sigla] })
+      }
+    }
+    return () => ch.close()
+  }, [qc, sigla])
 
   // Auto-reset por inatividade (90s) no Modo Totem para o próximo cliente
   useEffect(() => {
@@ -312,6 +402,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
             combo_id: c.combo_id,
             qtd: c.qtd,
             obs: c.obs,
+            size_label: c.size_label || undefined,
             addon_ids: c.addons.map((a) => a.adc_id),
           })),
         }),
@@ -372,10 +463,31 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     )
   }
 
-  const { store, is_open, categories, products } = data
+  const { store, is_open, categories, products: rawProducts } = data
+  const theme = data.theme
+  const accent = theme?.primary_color || '#bd1826'
+
+  const products = rawProducts.filter((p) => !parseProductCfg(p).only_addon)
+  const visibleCategories = categories.filter((c) => {
+    if (c.is_combo_cat === 1) return true
+    const name = c.cat_descr.trim()
+    if (/^acompanhamentos?$/i.test(name)) {
+      if (c.cat_emoji === '🥜') return false
+      const catProds = products.filter((p) => p.prd_categoria === c.cat_id)
+      const hasSweet = catProds.some((p) =>
+        /(granola|paçoca|leite em pó|leite condensado|confete|ovomaltine|castanha|amendoim|farofa doce|sucrilhos|jujuba|chocoball)/i.test(
+          p.prd_descr,
+        ),
+      )
+      return !hasSweet
+    }
+    return !/^(bases?\s*(&|e)?\s*cremes?|sabores?\s*(de\s*sorvete)?|frutas?|caldas?\s*(&|e)?\s*coberturas?|coberturas?|adicionais?|toppings?)$/i.test(
+      name,
+    )
+  })
 
   const catShowImg = new Map<number, boolean>()
-  for (const c of categories) catShowImg.set(c.cat_id, c.show_img !== 0)
+  for (const c of visibleCategories) catShowImg.set(c.cat_id, c.show_img !== 0)
 
   const filteredProducts = products.filter((p) => {
     if (activeCat !== null && p.prd_categoria !== activeCat) return false
@@ -388,14 +500,24 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
   })
 
   const openProductModal = (p: Storefront['products'][number]) => {
+    const info = getEffectiveProductPrice(p)
     setModalProduct(p)
     setModalAddons([])
+    setModalSize(info.sizes[0]?.label || '')
+    setModalVersion(info.versions[0] || '')
+    setModalQuickOpt('')
     setModalObs('')
     setModalQtd(1)
   }
 
   const quickAddProduct = (p: Storefront['products'][number]) => {
-    const hasOptions = p.addons.length > 0 || (p.groups && p.groups.length > 0)
+    const info = getEffectiveProductPrice(p)
+    const hasOptions =
+      p.addons.length > 0 ||
+      (p.groups && p.groups.length > 0) ||
+      info.sizes.length > 0 ||
+      info.versions.length > 0 ||
+      info.quickOptions.length > 0
     if (hasOptions) {
       openProductModal(p)
       return
@@ -415,10 +537,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
           prd_id: p.prd_id,
           name: p.prd_descr,
           img: p.prd_img,
-          unitCents:
-            (p.prd_preco_promo || 0) > 0 && (p.prd_preco_promo || 0) < p.prd_preco
-              ? p.prd_preco_promo!
-              : p.prd_preco,
+          unitCents: info.priceCents,
           addons: [],
           obs: '',
           qtd: 1,
@@ -429,6 +548,10 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
 
   const addToCartFromModal = () => {
     if (!modalProduct) return
+    const info = getEffectiveProductPrice(modalProduct)
+    const selectedSizeObj = info.sizes.find((s) => s.label === modalSize)
+    const unitCents = selectedSizeObj ? selectedSizeObj.cents : info.priceCents
+
     const allPossibleAddons = [
       ...modalProduct.addons,
       ...(modalProduct.groups || []).flatMap((g) => g.addons),
@@ -439,7 +562,18 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
       seen.add(a.adc_id)
       return true
     })
-    const key = `${modalProduct.prd_id}-${[...modalAddons].sort().join(',')}-${modalObs}`
+
+    const obsParts: string[] = []
+    if (modalSize) obsParts.push(`Tamanho: ${modalSize}`)
+    if (modalVersion) obsParts.push(`Versão: ${modalVersion}`)
+    if (modalQuickOpt) obsParts.push(modalQuickOpt)
+    if (modalObs.trim()) obsParts.push(modalObs.trim())
+    const finalObs = obsParts.join(' | ')
+    const displayName = modalSize
+      ? `${modalProduct.prd_descr} (${modalSize})`
+      : modalProduct.prd_descr
+
+    const key = `${modalProduct.prd_id}-${modalSize}-${modalVersion}-${[...modalAddons].sort().join(',')}-${finalObs}`
     setCart((prev) => {
       const idx = prev.findIndex((x) => x.key === key)
       if (idx >= 0) {
@@ -452,15 +586,12 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
         {
           key,
           prd_id: modalProduct.prd_id,
-          name: modalProduct.prd_descr,
+          name: displayName,
           img: modalProduct.prd_img,
-          unitCents:
-            (modalProduct.prd_preco_promo || 0) > 0 &&
-            (modalProduct.prd_preco_promo || 0) < modalProduct.prd_preco
-              ? modalProduct.prd_preco_promo!
-              : modalProduct.prd_preco,
+          unitCents,
+          size_label: modalSize || undefined,
           addons: chosenAddons,
-          obs: modalObs,
+          obs: finalObs,
           qtd: modalQtd,
         },
       ]
@@ -737,7 +868,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
       title: string
       items: Storefront['products']
     }> = []
-    for (const c of categories) {
+    for (const c of visibleCategories) {
       const items = filteredProducts.filter((p) => p.prd_categoria === c.cat_id)
       if (items.length > 0) {
         groups.push({ catId: c.cat_id, title: c.cat_descr, items })
@@ -893,57 +1024,148 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                 )}
               </div>
 
-              {/* Pills de Categorias Horizontais */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0 no-scrollbar">
-                <button
-                  type="button"
-                  onClick={() => setActiveCat(null)}
-                  className={`${
-                    isTotemMode ? 'px-4 sm:px-5 py-2.5 sm:py-3 text-sm' : 'px-3.5 py-2 text-xs'
-                  } rounded-xl font-extrabold whitespace-nowrap transition cursor-pointer inline-flex items-center gap-1.5 ${
-                    activeCat === null
-                      ? 'bg-gradient-to-r from-[#bd1826] to-[#ef6824] text-white shadow-sm shadow-rose-500/25'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
-                  }`}
-                >
-                  <span>Todos</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-md tabular-nums ${
-                      activeCat === null ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
-                    }`}
+              {/* Categorias (Círculos com Foto no estilo da loja ou Pills Clássicas) */}
+              {(theme?.category_style || 'circles') === 'circles' ? (
+                <div className="flex items-start gap-3 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCat(null)}
+                    className="group flex flex-col items-center gap-1 w-[78px] shrink-0 cursor-pointer"
                   >
-                    {products.length}
-                  </span>
-                </button>
-                {categories.map((cat) => {
-                  const count = products.filter((p) => p.prd_categoria === cat.cat_id).length
-                  if (count === 0) return null
-                  const active = activeCat === cat.cat_id
-                  return (
-                    <button
-                      key={cat.cat_id}
-                      type="button"
-                      onClick={() => setActiveCat(cat.cat_id)}
-                      className={`${
-                        isTotemMode ? 'px-4 sm:px-5 py-2.5 sm:py-3 text-sm' : 'px-3.5 py-2 text-xs'
-                      } rounded-xl font-bold whitespace-nowrap transition cursor-pointer inline-flex items-center gap-1.5 ${
-                        active
-                          ? 'bg-gradient-to-r from-[#bd1826] to-[#ef6824] text-white shadow-sm shadow-rose-500/25'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
+                    <div
+                      className={`w-14 h-14 rounded-full p-[2.5px] transition ${
+                        activeCat === null ? 'shadow-md scale-[1.03]' : 'bg-slate-200'
+                      }`}
+                      style={
+                        activeCat === null
+                          ? { background: `linear-gradient(135deg, ${accent}, #f97316)` }
+                          : undefined
+                      }
+                    >
+                      <div className="w-full h-full rounded-full overflow-hidden bg-white border-2 border-white flex items-center justify-center">
+                        {resolveImg(theme?.category_all_img) || resolveImg(store.logo) ? (
+                          <img
+                            src={(resolveImg(theme?.category_all_img) || resolveImg(store.logo))!}
+                            alt="Todos"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-xl">🍽️</span>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[11px] leading-tight text-center line-clamp-2 w-full ${
+                        activeCat === null ? 'font-extrabold' : 'font-semibold text-slate-600'
+                      }`}
+                      style={activeCat === null ? { color: accent } : undefined}
+                    >
+                      {theme?.category_all_label?.trim() || 'Todos'}
+                    </span>
+                  </button>
+                  {visibleCategories.map((cat) => {
+                    const count = products.filter((p) => p.prd_categoria === cat.cat_id).length
+                    if (count === 0) return null
+                    const active = activeCat === cat.cat_id
+                    const thumb =
+                      resolveImg(cat.cat_img) ||
+                      resolveImg(products.find((p) => p.prd_categoria === cat.cat_id && p.prd_img)?.prd_img) ||
+                      resolveImg((data.combos || []).find((cb) => cb.categoria_id === cat.cat_id && cb.img)?.img)
+                    return (
+                      <button
+                        key={cat.cat_id}
+                        type="button"
+                        onClick={() => setActiveCat(cat.cat_id)}
+                        className="group flex flex-col items-center gap-1 w-[82px] shrink-0 cursor-pointer"
+                      >
+                        <div
+                          className={`w-14 h-14 rounded-full p-[2.5px] transition ${
+                            active ? 'shadow-md scale-[1.03]' : 'bg-slate-200'
+                          }`}
+                          style={
+                            active
+                              ? { background: `linear-gradient(135deg, ${accent}, #f97316)` }
+                              : undefined
+                          }
+                        >
+                          <div className="w-full h-full rounded-full overflow-hidden bg-white border-2 border-white flex items-center justify-center">
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={cat.cat_descr}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-xl">{cat.cat_emoji || '🍴'}</span>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] leading-tight text-center line-clamp-2 w-full ${
+                            active ? 'font-extrabold' : 'font-semibold text-slate-600'
+                          }`}
+                          style={active ? { color: accent } : undefined}
+                        >
+                          {cat.cat_descr}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0 no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCat(null)}
+                    className={`${
+                      isTotemMode ? 'px-4 sm:px-5 py-2.5 sm:py-3 text-sm' : 'px-3.5 py-2 text-xs'
+                    } rounded-xl font-extrabold whitespace-nowrap transition cursor-pointer inline-flex items-center gap-1.5 ${
+                      activeCat === null
+                        ? 'text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
+                    }`}
+                    style={activeCat === null ? { backgroundColor: accent } : undefined}
+                  >
+                    <span>{theme?.category_all_label?.trim() || 'Todos'}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                        activeCat === null ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
                       }`}
                     >
-                      <span>{cat.cat_descr}</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded-md tabular-nums ${
-                          active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+                      {products.length}
+                    </span>
+                  </button>
+                  {visibleCategories.map((cat) => {
+                    const count = products.filter((p) => p.prd_categoria === cat.cat_id).length
+                    if (count === 0) return null
+                    const active = activeCat === cat.cat_id
+                    return (
+                      <button
+                        key={cat.cat_id}
+                        type="button"
+                        onClick={() => setActiveCat(cat.cat_id)}
+                        className={`${
+                          isTotemMode ? 'px-4 sm:px-5 py-2.5 sm:py-3 text-sm' : 'px-3.5 py-2 text-xs'
+                        } rounded-xl font-bold whitespace-nowrap transition cursor-pointer inline-flex items-center gap-1.5 ${
+                          active
+                            ? 'text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
                         }`}
+                        style={active ? { backgroundColor: accent } : undefined}
                       >
-                        {count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+                        <span>{cat.cat_descr}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                            active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1268,49 +1490,66 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                             )}
                           </div>
 
-                          {/* Rodapé do Card: Preço + Controle Rápido Inline */}
-                          <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
-                            <div>
-                              {p.prd_apartir === 1 && (
-                                <span className="block text-[9px] font-bold uppercase text-slate-400 leading-none mb-0.5">
-                                  a partir de
-                                </span>
-                              )}
-                              <span className="text-base font-black text-slate-900 tabular-nums">
-                                {formatBRL(p.prd_preco)}
-                              </span>
-                            </div>
+                          {/* Rodapé do Card: Preço (Promo + Tamanhos de Bebida) + Controle Rápido Inline */}
+                          {(() => {
+                            const pInfo = getEffectiveProductPrice(p)
+                            const hasCustomizable =
+                              hasExtras ||
+                              pInfo.sizes.length > 0 ||
+                              pInfo.versions.length > 0 ||
+                              pInfo.quickOptions.length > 0
+                            return (
+                              <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+                                <div>
+                                  {pInfo.isFrom && (
+                                    <span className="block text-[9px] font-bold uppercase text-slate-400 leading-none mb-0.5">
+                                      a partir de
+                                    </span>
+                                  )}
+                                  <div className="flex items-baseline gap-1.5">
+                                    <span className="text-base font-black text-slate-900 tabular-nums">
+                                      {formatBRL(pInfo.priceCents)}
+                                    </span>
+                                    {pInfo.hasPromo && (
+                                      <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                                        {formatBRL(pInfo.originalCents)}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
 
-                            {!hasExtras && inBagQty > 0 ? (
-                              <div
-                                className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-xl p-0.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => updateCartQty(simpleKey, -1)}
-                                  className="w-7 h-7 rounded-lg bg-white hover:bg-rose-100 text-[#bd1826] flex items-center justify-center shadow-2xs transition cursor-pointer"
-                                >
-                                  <Minus className="w-3.5 h-3.5" />
-                                </button>
-                                <span className="w-6 text-center text-xs font-black text-[#bd1826] tabular-nums">
-                                  {inBagQty}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateCartQty(simpleKey, 1)}
-                                  className="w-7 h-7 rounded-lg bg-gradient-to-r from-[#bd1826] to-[#ef6824] text-white flex items-center justify-center shadow-xs hover:brightness-110 transition cursor-pointer"
-                                >
-                                  <Plus className="w-3.5 h-3.5" />
-                                </button>
+                                {!hasCustomizable && inBagQty > 0 ? (
+                                  <div
+                                    className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-xl p-0.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCartQty(simpleKey, -1)}
+                                      className="w-7 h-7 rounded-lg bg-white hover:bg-rose-100 text-[#bd1826] flex items-center justify-center shadow-2xs transition cursor-pointer"
+                                    >
+                                      <Minus className="w-3.5 h-3.5" />
+                                    </button>
+                                    <span className="w-6 text-center text-xs font-black text-[#bd1826] tabular-nums">
+                                      {inBagQty}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCartQty(simpleKey, 1)}
+                                      className="w-7 h-7 rounded-lg bg-gradient-to-r from-[#bd1826] to-[#ef6824] text-white flex items-center justify-center shadow-xs hover:brightness-110 transition cursor-pointer"
+                                    >
+                                      <Plus className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 text-[#bd1826] group-hover:bg-gradient-to-r group-hover:from-[#bd1826] group-hover:to-[#ef6824] group-hover:text-white text-xs font-extrabold transition shadow-2xs">
+                                    <Plus className="w-3.5 h-3.5" />
+                                    {hasCustomizable ? 'Escolher' : 'Adicionar'}
+                                  </span>
+                                )}
                               </div>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 text-[#bd1826] group-hover:bg-gradient-to-r group-hover:from-[#bd1826] group-hover:to-[#ef6824] group-hover:text-white text-xs font-extrabold transition shadow-2xs">
-                                <Plus className="w-3.5 h-3.5" />
-                                {hasExtras ? 'Montar' : 'Adicionar'}
-                              </span>
-                            )}
-                          </div>
+                            )
+                          })()}
                         </div>
                       )
                     })}
@@ -1825,6 +2064,102 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
             )}
 
             <div className="p-5 overflow-y-auto space-y-5 flex-1">
+              {(() => {
+                const mInfo = getEffectiveProductPrice(modalProduct)
+                return (
+                  <>
+                    {mInfo.sizes.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-extrabold uppercase text-slate-700">
+                            Escolha o Tamanho
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 text-white">
+                            Obrigatório
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {mInfo.sizes.map((sz) => {
+                            const active = modalSize === sz.label
+                            return (
+                              <button
+                                key={sz.label}
+                                type="button"
+                                onClick={() => setModalSize(sz.label)}
+                                className={`p-3 rounded-2xl border text-left flex items-center justify-between transition cursor-pointer ${
+                                  active
+                                    ? 'border-[#bd1826] bg-rose-50 text-[#bd1826]'
+                                    : 'border-slate-200 hover:bg-slate-50'
+                                }`}
+                              >
+                                <span className="text-xs font-extrabold">{sz.label}</span>
+                                <span className="text-xs font-black tabular-nums">
+                                  {formatBRL(sz.cents)}
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {mInfo.versions.length > 0 && (
+                      <div className="space-y-2">
+                        <span className="text-xs font-extrabold uppercase text-slate-700 block">
+                          Versão
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {mInfo.versions.map((ver) => {
+                            const active = modalVersion === ver
+                            return (
+                              <button
+                                key={ver}
+                                type="button"
+                                onClick={() => setModalVersion(ver)}
+                                className={`px-3.5 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                                  active
+                                    ? 'border-[#bd1826] bg-rose-50 text-[#bd1826]'
+                                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                                }`}
+                              >
+                                {ver}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {mInfo.quickOptions.length > 0 && (
+                      <div className="space-y-2">
+                        <span className="text-xs font-extrabold uppercase text-slate-700 block">
+                          Preferência
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {mInfo.quickOptions.map((opt) => {
+                            const active = modalQuickOpt === opt
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => setModalQuickOpt(active ? '' : opt)}
+                                className={`px-3.5 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                                  active
+                                    ? 'border-[#bd1826] bg-rose-50 text-[#bd1826]'
+                                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
+
               {(modalProduct.groups || []).map((grp) => (
                 <div key={grp.grp_id} className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -1944,16 +2279,18 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
               >
                 <span>Adicionar ao Pedido</span>
                 <span>
-                  {formatBRL(
-                    (modalProduct.prd_preco +
-                      [
-                        ...modalProduct.addons,
-                        ...(modalProduct.groups || []).flatMap((g) => g.addons),
-                      ]
-                        .filter((a) => modalAddons.includes(a.adc_id))
-                        .reduce((s, a) => s + a.adc_valor, 0)) *
-                      modalQtd,
-                  )}
+                  {(() => {
+                    const mInfo = getEffectiveProductPrice(modalProduct)
+                    const chosenSz = mInfo.sizes.find((s) => s.label === modalSize)
+                    const unit = chosenSz ? chosenSz.cents : mInfo.priceCents
+                    const addonsTotal = [
+                      ...modalProduct.addons,
+                      ...(modalProduct.groups || []).flatMap((g) => g.addons),
+                    ]
+                      .filter((a) => modalAddons.includes(a.adc_id))
+                      .reduce((s, a) => s + a.adc_valor, 0)
+                    return formatBRL((unit + addonsTotal) * modalQtd)
+                  })()}
                 </span>
               </button>
             </div>
@@ -2063,38 +2400,101 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
 
               <div>
                 <label className="block text-xs font-extrabold uppercase text-slate-600 mb-2">
-                  Registro de Pagamento
+                  Forma de Pagamento
                 </label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {(
-                    [
-                      { id: 'pix', label: 'PIX', icon: QrCode },
-                      { id: 'dinheiro', label: 'Dinheiro', icon: Banknote },
-                      { id: 'debito', label: 'Débito', icon: CreditCard },
-                      { id: 'credito', label: 'Crédito', icon: CreditCard },
-                      { id: 'vale', label: 'Vale', icon: ShoppingBag },
-                    ] as const
-                  ).map((pm) => {
-                    const Icon = pm.icon
-                    const active = payment === pm.id
-                    return (
-                      <button
-                        key={pm.id}
-                        type="button"
-                        onClick={() => setPayment(pm.id)}
-                        className={`py-3 px-2 rounded-2xl border-2 flex flex-col items-center gap-1 text-[11px] font-extrabold transition cursor-pointer ${
-                          active
-                            ? 'border-[#bd1826] bg-rose-50 text-[#bd1826]'
-                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4" />
-                        {pm.label}
-                      </button>
-                    )
-                  })}
-                </div>
+                {(() => {
+                  const pCfg = data.payments
+                  const allMethods = [
+                    {
+                      id: 'pix' as const,
+                      label: 'PIX',
+                      icon: QrCode,
+                      enabled: pCfg ? pCfg.aceita_pix !== false : true,
+                    },
+                    {
+                      id: 'debito' as const,
+                      label: 'Débito',
+                      icon: CreditCard,
+                      enabled: pCfg ? pCfg.aceita_cartao !== false : true,
+                    },
+                    {
+                      id: 'credito' as const,
+                      label: 'Crédito',
+                      icon: CreditCard,
+                      enabled: pCfg ? pCfg.aceita_cartao !== false : true,
+                    },
+                    {
+                      id: 'dinheiro' as const,
+                      label: 'Dinheiro',
+                      icon: Banknote,
+                      enabled: pCfg ? pCfg.aceita_dinheiro !== false : true,
+                    },
+                    {
+                      id: 'vale' as const,
+                      label: 'Vale',
+                      icon: ShoppingBag,
+                      enabled: pCfg ? pCfg.aceita_cartao !== false : true,
+                    },
+                  ].filter((m) => m.enabled)
+
+                  return (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {allMethods.map((pm) => {
+                        const Icon = pm.icon
+                        const active = payment === pm.id
+                        return (
+                          <button
+                            key={pm.id}
+                            type="button"
+                            onClick={() => setPayment(pm.id)}
+                            className={`py-3 px-2 rounded-2xl border-2 flex flex-col items-center gap-1 text-[11px] font-extrabold transition cursor-pointer ${
+                              active
+                                ? 'border-[#bd1826] bg-rose-50 text-[#bd1826]'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                            {pm.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
               </div>
+
+              {payment === 'pix' && data.payments?.chave_pix && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50/90 border border-emerald-200 flex items-center gap-3">
+                  <img
+                    src={buildHighResQrUrl(data.payments.chave_pix)}
+                    alt="QR Code PIX"
+                    className="w-18 h-18 rounded-xl bg-white p-1 border border-emerald-200 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-extrabold uppercase text-emerald-800">
+                      Pague via PIX na tela
+                    </div>
+                    <div className="text-xs font-bold text-slate-800 truncate mt-0.5">
+                      Chave: {data.payments.chave_pix}
+                    </div>
+                    {data.payments.nome_beneficiario && (
+                      <div className="text-[11px] text-slate-600 truncate">
+                        {data.payments.nome_beneficiario}
+                      </div>
+                    )}
+                    <div className="text-xs font-black text-emerald-700 mt-1 tabular-nums">
+                      Valor: {formatBRL(totalCents)}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!is_open && isTotemMode && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+                  A loja está fechada no momento.{' '}
+                  {data.next_open_label || 'Confira nossos horários de funcionamento.'}
+                </div>
+              )}
 
               {payment === 'dinheiro' && isBalcaoMode && (
                 <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5">
