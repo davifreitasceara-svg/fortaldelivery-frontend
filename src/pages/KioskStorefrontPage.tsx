@@ -50,6 +50,8 @@ interface CartEntry {
 
 interface ParsedProductCfg {
   only_addon?: boolean
+  size_variants?: Array<{ label: string; price_cents: number }>
+  single_options?: string[]
   volumes?: string[]
   versions?: string[]
   size_prices?: Record<string, number>
@@ -79,6 +81,12 @@ function getEffectiveProductPrice(p: Storefront['products'][number]): {
   const hasPromo = promo > 0 && promo < p.prd_preco
   const basePrice = hasPromo ? promo : p.prd_preco
 
+  const variantEntries = Array.isArray(cfg.size_variants)
+    ? cfg.size_variants
+        .map((v) => ({ label: String(v?.label || '').trim(), cents: Number(v?.price_cents) || 0 }))
+        .filter((x) => x.label && x.cents > 0)
+    : []
+
   const rawVolumes = Array.isArray(cfg.volumes) ? cfg.volumes.filter((v) => String(v).trim()) : []
   const sp = cfg.size_prices && typeof cfg.size_prices === 'object' ? cfg.size_prices : {}
   const spEntries = Object.entries(sp)
@@ -86,18 +94,22 @@ function getEffectiveProductPrice(p: Storefront['products'][number]): {
     .filter((x) => x.label && x.cents > 0)
 
   const sizes: Array<{ label: string; cents: number }> =
-    spEntries.length > 0
-      ? spEntries
-      : rawVolumes.map((v) => ({ label: String(v).trim(), cents: basePrice }))
+    variantEntries.length > 0
+      ? variantEntries
+      : spEntries.length > 0
+        ? spEntries
+        : rawVolumes.map((v) => ({ label: String(v).trim(), cents: basePrice }))
 
-  const versions = Array.isArray(cfg.versions)
-    ? cfg.versions.map((v) => String(v).trim()).filter(Boolean)
-    : []
+  const versions = Array.isArray(cfg.single_options) && cfg.single_options.length > 0
+    ? cfg.single_options.map((v) => String(v).trim()).filter(Boolean)
+    : Array.isArray(cfg.versions)
+      ? cfg.versions.map((v) => String(v).trim()).filter(Boolean)
+      : []
   const quickOptions = Array.isArray(cfg.quick_options)
     ? cfg.quick_options.map((v) => String(v).trim()).filter(Boolean)
     : []
 
-  if (sizes.length > 0 && spEntries.length > 0) {
+  if (sizes.length > 0 && (variantEntries.length > 0 || spEntries.length > 0)) {
     const minCents = Math.min(...sizes.map((s) => s.cents))
     const maxCents = Math.max(...sizes.map((s) => s.cents))
     return {
