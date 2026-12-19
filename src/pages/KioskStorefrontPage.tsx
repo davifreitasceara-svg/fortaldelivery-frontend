@@ -1333,6 +1333,13 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
 
                       // Card visual grande com foto no topo para Totem Touch
                       if (isTotemMode) {
+                        const pInfo = getEffectiveProductPrice(p)
+                        const hasCustomizable =
+                          hasExtras ||
+                          pInfo.sizes.length > 0 ||
+                          pInfo.versions.length > 0 ||
+                          pInfo.quickOptions.length > 0
+                        const isDrink = p.tipo_produto === 'bebida'
                         return (
                           <div
                             key={p.prd_id}
@@ -1352,20 +1359,28 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                             }`}
                           >
                             {showPhoto ? (
-                              <div className="relative aspect-[16/10] w-full bg-slate-100 overflow-hidden shrink-0">
+                              <div
+                                className={`relative aspect-[16/10] w-full overflow-hidden shrink-0 ${
+                                  isDrink ? 'bg-slate-50 p-2' : 'bg-slate-100'
+                                }`}
+                              >
                                 <img
                                   src={showPhoto}
                                   alt={p.prd_descr}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                  className={`w-full h-full transition-transform duration-300 group-hover:scale-105 ${
+                                    isDrink ? 'object-contain' : 'object-cover'
+                                  }`}
                                 />
                                 {inBagQty > 0 && (
                                   <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-[#bd1826] text-white text-xs font-black shadow-md tabular-nums">
                                     {inBagQty}x
                                   </span>
                                 )}
-                                {hasExtras && (
+                                {hasCustomizable && (
                                   <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-black/65 backdrop-blur-xs text-white text-[10px] font-extrabold">
-                                    Personalizável
+                                    {pInfo.sizes.length > 0
+                                      ? pInfo.sizes.map((s) => s.label).join(' • ')
+                                      : 'Personalizável'}
                                   </span>
                                 )}
                               </div>
@@ -1373,11 +1388,13 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
 
                             <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
                               <div>
-                                {!showPhoto && (hasExtras || inBagQty > 0) && (
-                                  <div className="flex items-center gap-1.5 mb-1.5">
-                                    {hasExtras && (
+                                {!showPhoto && (hasCustomizable || inBagQty > 0) && (
+                                  <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                                    {hasCustomizable && (
                                       <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200/60 text-[10px] font-extrabold">
-                                        + Opções
+                                        {pInfo.sizes.length > 0
+                                          ? pInfo.sizes.map((s) => s.label).join(' • ')
+                                          : '+ Opções'}
                                       </span>
                                     )}
                                     {inBagQty > 0 && (
@@ -1399,17 +1416,24 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
 
                               <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
                                 <div>
-                                  {p.prd_apartir === 1 && (
+                                  {pInfo.isFrom && (
                                     <span className="block text-[9px] font-bold uppercase text-slate-400 leading-none mb-0.5">
                                       a partir de
                                     </span>
                                   )}
-                                  <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
-                                    {formatBRL(p.prd_preco)}
-                                  </span>
+                                  <div className="flex items-baseline gap-1.5">
+                                    <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
+                                      {formatBRL(pInfo.priceCents)}
+                                    </span>
+                                    {pInfo.hasPromo && (
+                                      <span className="text-xs text-slate-400 line-through tabular-nums">
+                                        {formatBRL(pInfo.originalCents)}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
 
-                                {!hasExtras && inBagQty > 0 ? (
+                                {!hasCustomizable && inBagQty > 0 ? (
                                   <div
                                     className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-2xl p-1"
                                     onClick={(e) => e.stopPropagation()}
@@ -1435,7 +1459,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                                 ) : (
                                   <span className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-rose-50 text-[#bd1826] group-hover:bg-gradient-to-r group-hover:from-[#bd1826] group-hover:to-[#ef6824] group-hover:text-white text-xs sm:text-sm font-extrabold transition shadow-2xs">
                                     <Plus className="w-4 h-4" />
-                                    {hasExtras ? 'Montar' : 'Pedir'}
+                                    {hasCustomizable ? 'Escolher' : 'Pedir'}
                                   </span>
                                 )}
                               </div>
