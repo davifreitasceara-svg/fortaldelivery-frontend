@@ -115,6 +115,11 @@ interface CustomerPhoneModalProps {
     pedido_minimo_cents?: number
     bonus_cadastro?: number
     resgate_automatico?: boolean
+    cartao_titulo?: string
+    cartao_subtitulo?: string
+    cartao_cor_fundo?: string
+    cartao_cor_destaque?: string
+    cartao_icone?: string
   }
   session: CustomerSessionData | null
   onAuthenticated: (data: CustomerSessionData) => void
@@ -890,20 +895,40 @@ export function CustomerPhoneModal({
                 const filledSlots = Math.min(stampSlots, pts)
                 const unitPlural = isStamps ? 'carimbos' : 'pontos'
                 const unitShort = isStamps ? 'carimbos' : 'pts'
+                const cardBg = loyaltyConfig.cartao_cor_fundo || '#0f172a'
+                const cardAccent = loyaltyConfig.cartao_cor_destaque || '#f59e0b'
+                const cardIcon = loyaltyConfig.cartao_icone || '★'
+                const cardTitle = loyaltyConfig.cartao_titulo || 'Cartão Fidelidade'
                 return (
-                  <div className="rounded-2xl overflow-hidden shadow-lg border border-amber-400/30 bg-gradient-to-br from-slate-900 via-slate-800 to-amber-950 text-white p-4 space-y-3 relative">
-                    <div className="pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full bg-amber-400/20 blur-2xl" />
+                  <div
+                    className="rounded-2xl overflow-hidden shadow-lg border text-white p-4 space-y-3 relative"
+                    style={{
+                      background: `linear-gradient(135deg, ${cardBg} 0%, ${cardBg}dd 65%, ${cardAccent}55 100%)`,
+                      borderColor: `${cardAccent}55`,
+                    }}
+                  >
+                    <div
+                      className="pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full blur-2xl opacity-35"
+                      style={{ background: cardAccent }}
+                    />
                     <div className="relative z-10 flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300">
-                          ⭐ Cartão Fidelidade
+                        <div
+                          className="text-[10px] font-black uppercase tracking-[0.18em] flex items-center gap-1"
+                          style={{ color: cardAccent }}
+                        >
+                          <span>{cardIcon}</span>
+                          <span>{cardTitle}</span>
                         </div>
                         <div className="text-xs font-extrabold text-white/90 truncate max-w-[200px]">
-                          {storeName}
+                          {loyaltyConfig.cartao_subtitulo || storeName}
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="text-2xl font-black leading-none text-amber-300 tabular-nums">
+                        <div
+                          className="text-2xl font-black leading-none tabular-nums"
+                          style={{ color: cardAccent }}
+                        >
                           {pts}
                         </div>
                         <div className="text-[10px] font-bold text-white/70 uppercase">
@@ -923,18 +948,24 @@ export function CustomerPhoneModal({
                                 key={idx}
                                 className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black border transition ${
                                   filled
-                                    ? ready
-                                      ? 'bg-emerald-400 border-emerald-300 text-slate-950 shadow-sm'
-                                      : 'bg-amber-400 border-amber-300 text-slate-950 shadow-sm'
+                                    ? 'text-slate-950 shadow-sm'
                                     : 'bg-white/10 border-white/20 text-white/40'
                                 }`}
+                                style={
+                                  filled
+                                    ? {
+                                        background: ready ? '#34d399' : cardAccent,
+                                        borderColor: ready ? '#34d399' : cardAccent,
+                                      }
+                                    : undefined
+                                }
                               >
-                                {filled ? '★' : idx + 1}
+                                {filled ? cardIcon : idx + 1}
                               </div>
                             )
                           })}
                           {goal > 12 && (
-                            <span className="text-[11px] font-bold text-amber-300/80">
+                            <span className="text-[11px] font-bold text-white/75">
                               +{goal - 12}
                             </span>
                           )}
@@ -942,12 +973,11 @@ export function CustomerPhoneModal({
                       ) : (
                         <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              ready
-                                ? 'bg-gradient-to-r from-emerald-400 to-teal-300'
-                                : 'bg-gradient-to-r from-amber-400 to-orange-400'
-                            }`}
-                            style={{ width: `${Math.max(4, pct)}%` }}
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${Math.max(4, pct)}%`,
+                              background: ready ? '#34d399' : cardAccent,
+                            }}
                           />
                         </div>
                       )}

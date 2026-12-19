@@ -166,6 +166,7 @@ function MobileStorefrontView() {
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3 | 4>(1)
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
   const [customerModalAddAddr, setCustomerModalAddAddr] = useState(false)
+  const [loyaltyCardModalOpen, setLoyaltyCardModalOpen] = useState(false)
   const [ordersSheetOpen, setOrdersSheetOpen] = useState(false)
   const [locationConfirmed, setLocationConfirmed] = useState(false)
   const [uberPickupMode, setUberPickupMode] = useState(false)
@@ -1725,33 +1726,56 @@ function MobileStorefrontView() {
                 {loyaltyCfg?.ativo && (() => {
                   const isStamps = loyaltyCfg.modo === 'carimbos'
                   const unitShort = isStamps ? 'carimbos' : 'pts'
-                  const bonus = loyaltyCfg.bonus_cadastro || 0
+                  const cardBg = loyaltyCfg.cartao_cor_fundo || '#0f172a'
+                  const cardAccent = loyaltyCfg.cartao_cor_destaque || '#f59e0b'
+                  const cardIcon = loyaltyCfg.cartao_icone || '★'
+                  const cardTitle = loyaltyCfg.cartao_titulo || 'Cartão Fidelidade'
+                  const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || (isStamps ? 10 : 100))
                   return (
                     <button
                       type="button"
-                      onClick={() => setCustomerModalOpen(true)}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition hover:brightness-95 active:scale-[0.98] ${
-                        isDark
-                          ? 'bg-amber-950/50 border-amber-700/70 text-amber-200'
-                          : 'bg-gradient-to-r from-amber-50 to-yellow-50 border-amber-300/80 text-amber-900 shadow-2xs'
-                      }`}
+                      onClick={() => setLoyaltyCardModalOpen(true)}
+                      className="w-full sm:w-auto inline-flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl border text-left text-white cursor-pointer transition hover:brightness-110 active:scale-[0.99] shadow-md relative overflow-hidden"
+                      style={{
+                        background: `linear-gradient(135deg, ${cardBg} 0%, ${cardBg}ee 70%, ${cardAccent}55 100%)`,
+                        borderColor: `${cardAccent}66`,
+                      }}
                     >
-                      <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-                      <span>
-                        {customerSession?.customer ? (
-                          <>
-                            Cartão Fidelidade: <b>{customerPoints} {unitShort}</b>
-                            {canRedeemLoyalty
-                              ? ` · Resgate ${formatBRL(loyaltyCfg.valor_desconto_cents)} OFF!`
-                              : ` / ${loyaltyCfg.pontos_min_resgate}`}
-                          </>
-                        ) : (
-                          <>
-                            Cartão Fidelidade: junte <b>{loyaltyCfg.pontos_min_resgate} {unitShort}</b> e ganhe{' '}
-                            <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} OFF</b>
-                            {bonus > 0 ? ` (+${bonus} no cadastro!)` : '!'}
-                          </>
-                        )}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="w-8 h-8 rounded-xl flex items-center justify-center text-sm font-black shrink-0 shadow-xs"
+                          style={{ background: `${cardAccent}28`, color: cardAccent, border: `1px solid ${cardAccent}55` }}
+                        >
+                          {cardIcon}
+                        </span>
+                        <div className="min-w-0">
+                          <div
+                            className="text-[10px] font-black uppercase tracking-wider truncate"
+                            style={{ color: cardAccent }}
+                          >
+                            {cardTitle}
+                          </div>
+                          <div className="text-xs font-bold text-white/95 truncate">
+                            {customerSession?.customer ? (
+                              <>
+                                <b>{customerPoints}/{goal} {unitShort}</b>
+                                {canRedeemLoyalty
+                                  ? ` · ${formatBRL(loyaltyCfg.valor_desconto_cents)} OFF liberado!`
+                                  : ` · Prêmio ${formatBRL(loyaltyCfg.valor_desconto_cents)} OFF`}
+                              </>
+                            ) : (
+                              <>
+                                Junte <b>{goal} {unitShort}</b> e ganhe <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} OFF</b>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-black text-slate-950 shadow-xs"
+                        style={{ background: cardAccent }}
+                      >
+                        Acessar meu cartão →
                       </span>
                     </button>
                   )
@@ -3785,6 +3809,248 @@ function MobileStorefrontView() {
           </div>
         </div>
       )}
+
+      {/* Modal Cartão Fidelidade Digital */}
+      {loyaltyCardModalOpen && loyaltyCfg?.ativo && (() => {
+        const isStamps = loyaltyCfg.modo === 'carimbos'
+        const goal = Math.max(1, loyaltyCfg.pontos_min_resgate || (isStamps ? 10 : 100))
+        const pts = customerPoints
+        const pct = Math.min(100, Math.round((pts / goal) * 100))
+        const missing = Math.max(0, goal - pts)
+        const stampSlots = Math.min(goal, 12)
+        const filledSlots = Math.min(stampSlots, pts)
+        const cardBg = loyaltyCfg.cartao_cor_fundo || '#0f172a'
+        const cardAccent = loyaltyCfg.cartao_cor_destaque || '#f59e0b'
+        const cardIcon = loyaltyCfg.cartao_icone || '★'
+        const cardTitle = loyaltyCfg.cartao_titulo || 'Cartão Fidelidade'
+        const cardSub =
+          loyaltyCfg.cartao_subtitulo ||
+          (isStamps
+            ? `Complete ${goal} carimbos e ganhe ${formatBRL(loyaltyCfg.valor_desconto_cents)} OFF`
+            : `Junte ${goal} pontos e ganhe ${formatBRL(loyaltyCfg.valor_desconto_cents)} OFF`)
+        const unitPlural = isStamps ? 'carimbos' : 'pontos'
+        const unitShort = isStamps ? 'carimbos' : 'pts'
+        const hist = customerSession?.loyalty_history || []
+        const logged = Boolean(customerSession?.customer)
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setLoyaltyCardModalOpen(false)}
+          >
+            <div
+              className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col ${
+                isDark ? 'bg-neutral-900 text-white' : 'bg-white text-slate-900'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 border-b border-slate-200/70 dark:border-neutral-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-sm font-black shrink-0"
+                    style={{ background: `${cardAccent}25`, color: cardAccent }}
+                  >
+                    {cardIcon}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black truncate">{cardTitle}</h3>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                      {store.nome}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLoyaltyCardModalOpen(false)}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-4">
+                {/* O Cartão Fidelidade em si */}
+                <div
+                  className="rounded-3xl p-5 text-white shadow-xl border relative overflow-hidden space-y-4"
+                  style={{
+                    background: `linear-gradient(135deg, ${cardBg} 0%, ${cardBg}dd 65%, ${cardAccent}55 100%)`,
+                    borderColor: `${cardAccent}66`,
+                  }}
+                >
+                  <div
+                    className="pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full blur-2xl opacity-35"
+                    style={{ background: cardAccent }}
+                  />
+                  <div className="relative z-10 flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {store.logo && (
+                        <img
+                          src={store.logo}
+                          alt={store.nome}
+                          className="w-10 h-10 rounded-xl object-cover bg-white/95 p-0.5 shadow-sm shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div
+                          className="text-[10px] font-black uppercase tracking-[0.16em] flex items-center gap-1"
+                          style={{ color: cardAccent }}
+                        >
+                          <span>{cardIcon}</span>
+                          <span className="truncate">{cardTitle}</span>
+                        </div>
+                        <div className="text-sm font-black truncate text-white">
+                          {logged ? customerSession?.customer?.nome : store.nome}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div
+                        className="text-2xl font-black leading-none tabular-nums"
+                        style={{ color: cardAccent }}
+                      >
+                        {logged ? pts : 0}
+                      </div>
+                      <div className="text-[10px] font-bold uppercase text-white/70">
+                        {unitPlural}
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="relative z-10 text-xs font-semibold text-white/90">
+                    {cardSub}
+                  </p>
+
+                  {/* Grade de Carimbos ou Barra de Progresso */}
+                  <div className="relative z-10 space-y-2">
+                    {isStamps ? (
+                      <div className="grid grid-cols-5 gap-2">
+                        {Array.from({ length: stampSlots }).map((_, idx) => {
+                          const filled = logged && idx < filledSlots
+                          return (
+                            <div
+                              key={idx}
+                              className={`h-10 rounded-full flex items-center justify-center text-sm font-black border transition ${
+                                filled
+                                  ? 'text-slate-950 shadow-md'
+                                  : 'border-dashed border-white/30 bg-white/8 text-white/40'
+                              }`}
+                              style={filled ? { background: cardAccent, borderColor: cardAccent } : undefined}
+                            >
+                              {filled ? cardIcon : idx + 1}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <div className="h-3 w-full rounded-full bg-white/15 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${Math.max(4, logged ? pct : 4)}%`, background: cardAccent }}
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      {logged ? (
+                        canRedeemLoyalty ? (
+                          <span className="font-extrabold text-emerald-300">
+                            🎉 Prêmio liberado: {formatBRL(loyaltyCfg.valor_desconto_cents)} OFF!
+                          </span>
+                        ) : (
+                          <span className="text-white/85">
+                            Faltam <b style={{ color: cardAccent }}>{missing} {unitShort}</b> para resgatar{' '}
+                            <b>{formatBRL(loyaltyCfg.valor_desconto_cents)} OFF</b>
+                          </span>
+                        )
+                      ) : (
+                        <span className="text-white/85">
+                          Entre com seu WhatsApp para começar a acumular!
+                        </span>
+                      )}
+                      <span className="font-mono text-[10px] text-white/65 shrink-0">
+                        {logged ? pts : 0}/{goal}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Rodapé de regras do cartão */}
+                  <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-white/75 font-semibold pt-2 border-t border-white/15">
+                    {(loyaltyCfg.pedido_minimo_cents || 0) > 0 && (
+                      <span>Pedido mín.: {formatBRL(loyaltyCfg.pedido_minimo_cents || 0)}</span>
+                    )}
+                    {(loyaltyCfg.bonus_cadastro || 0) > 0 && (
+                      <span>
+                        🎁 +{loyaltyCfg.bonus_cadastro} {isStamps ? 'carimbo(s)' : 'pts'} no 1º cadastro
+                      </span>
+                    )}
+                    {loyaltyCfg.resgate_automatico !== false && <span>⚡ Desconto automático na sacola</span>}
+                    {loyaltyCfg.validade_dias > 0 && <span>Validade: {loyaltyCfg.validade_dias} dias</span>}
+                  </div>
+                </div>
+
+                {/* Histórico recente quando logado */}
+                {logged && hist.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 p-3.5 space-y-2">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                      Últimas movimentações
+                    </div>
+                    <div className="space-y-1.5">
+                      {hist.slice(0, 5).map((h) => (
+                        <div key={h.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="text-slate-700 dark:text-neutral-300 truncate">{h.descricao}</span>
+                          <span
+                            className={`font-extrabold tabular-nums shrink-0 ${
+                              h.pontos >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                            }`}
+                          >
+                            {h.pontos >= 0 ? `+${h.pontos}` : h.pontos}{' '}
+                            {isStamps ? (Math.abs(h.pontos) === 1 ? 'carimbo' : 'carimbos') : 'pts'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Botão de ação principal */}
+                {!logged ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoyaltyCardModalOpen(false)
+                      setCustomerModalOpen(true)
+                    }}
+                    className="w-full py-3.5 rounded-2xl text-sm font-black text-slate-950 shadow-md cursor-pointer transition hover:brightness-105 active:scale-[0.99]"
+                    style={{ background: cardAccent }}
+                  >
+                    Entrar para acessar meu cartão
+                  </button>
+                ) : canRedeemLoyalty ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseLoyaltyPoints(true)
+                      setLoyaltyCardModalOpen(false)
+                      if (cart.length > 0) setCartOpen(true)
+                    }}
+                    className="w-full py-3.5 rounded-2xl text-sm font-black text-white bg-emerald-600 hover:bg-emerald-700 shadow-md cursor-pointer transition active:scale-[0.99]"
+                  >
+                    🎉 Usar {formatBRL(loyaltyCfg.valor_desconto_cents)} OFF na sacola
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLoyaltyCardModalOpen(false)}
+                    className="w-full py-3 rounded-2xl text-sm font-extrabold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer transition"
+                  >
+                    Fazer pedido e acumular {unitPlural}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Modal Login por Telefone / Meus Pedidos */}
       {customerModalOpen && (
@@ -5868,7 +6134,7 @@ function MobileStorefrontView() {
                                             : 'bg-white/80 border-amber-300/70 text-amber-700/60'
                                         }`}
                                       >
-                                        {filled ? '★' : idx + 1}
+                                        {filled ? (loyaltyCfg.cartao_icone || '★') : idx + 1}
                                       </div>
                                     )
                                   })}

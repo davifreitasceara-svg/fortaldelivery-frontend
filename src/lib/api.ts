@@ -217,6 +217,11 @@ export interface LoyaltyConfig {
   pedido_minimo_cents?: number
   bonus_cadastro?: number
   resgate_automatico?: boolean
+  cartao_titulo?: string
+  cartao_subtitulo?: string
+  cartao_cor_fundo?: string
+  cartao_cor_destaque?: string
+  cartao_icone?: string
 }
 
 export interface SectorPrinter {

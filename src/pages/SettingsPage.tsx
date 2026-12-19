@@ -699,6 +699,11 @@ export function SettingsPage() {
   const [loyaltyPedidoMin, setLoyaltyPedidoMin] = useState('20,00')
   const [loyaltyBonusCadastro, setLoyaltyBonusCadastro] = useState('1')
   const [loyaltyAutoRedeem, setLoyaltyAutoRedeem] = useState(true)
+  const [loyaltyCardTitle, setLoyaltyCardTitle] = useState('Cartão Fidelidade')
+  const [loyaltyCardSubtitle, setLoyaltyCardSubtitle] = useState('')
+  const [loyaltyCardBg, setLoyaltyCardBg] = useState('#0f172a')
+  const [loyaltyCardAccent, setLoyaltyCardAccent] = useState('#f59e0b')
+  const [loyaltyCardIcon, setLoyaltyCardIcon] = useState('★')
   const loyaltyHydratedRef = useRef(false)
 
   useEffect(() => {
@@ -715,6 +720,11 @@ export function SettingsPage() {
     setLoyaltyPedidoMin(centsToInput(c.pedido_minimo_cents ?? 0))
     setLoyaltyBonusCadastro(String(c.bonus_cadastro ?? 0))
     setLoyaltyAutoRedeem(c.resgate_automatico !== false)
+    setLoyaltyCardTitle(c.cartao_titulo || 'Cartão Fidelidade')
+    setLoyaltyCardSubtitle(c.cartao_subtitulo || '')
+    setLoyaltyCardBg(c.cartao_cor_fundo || '#0f172a')
+    setLoyaltyCardAccent(c.cartao_cor_destaque || '#f59e0b')
+    setLoyaltyCardIcon(c.cartao_icone || '★')
   }, [loyaltyData])
 
   const saveLoyaltyMut = useMutation({
@@ -732,6 +742,11 @@ export function SettingsPage() {
           pedido_minimo_cents: parseReaisToCents(loyaltyPedidoMin),
           bonus_cadastro: Math.max(0, parseInt(loyaltyBonusCadastro, 10) || 0),
           resgate_automatico: loyaltyAutoRedeem,
+          cartao_titulo: loyaltyCardTitle.trim() || 'Cartão Fidelidade',
+          cartao_subtitulo: loyaltyCardSubtitle.trim(),
+          cartao_cor_fundo: loyaltyCardBg,
+          cartao_cor_destaque: loyaltyCardAccent,
+          cartao_icone: loyaltyCardIcon || '★',
         }),
       }),
     onSuccess: () => {
@@ -5106,31 +5121,182 @@ export function SettingsPage() {
                 <Switch checked={loyaltyAutoRedeem} onChange={setLoyaltyAutoRedeem} />
               </div>
 
+              {/* Mini Editor Visual do Cartão Fidelidade */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-900">
+                      🎨 Personalizar Cartão Fidelidade
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Edite o nome, cores e ícone que aparecem no cartão do cliente no cardápio
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
+                      Nome do Cartão
+                    </label>
+                    <input
+                      value={loyaltyCardTitle}
+                      onChange={(e) => setLoyaltyCardTitle(e.target.value)}
+                      maxLength={80}
+                      placeholder="Ex: Cartão Fidelidade VIP"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none focus:border-[#bd1826]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
+                      Frase de destaque (opcional)
+                    </label>
+                    <input
+                      value={loyaltyCardSubtitle}
+                      onChange={(e) => setLoyaltyCardSubtitle(e.target.value)}
+                      maxLength={140}
+                      placeholder="Ex: Cada pedido vale prêmio!"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold outline-none focus:border-[#bd1826]"
+                    />
+                  </div>
+                </div>
+
+                {/* Paletas rápidas + cores personalizadas */}
+                <div className="space-y-2">
+                  <div className="text-[10px] font-extrabold uppercase text-slate-500">
+                    Cor do Cartão
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { label: 'Preto & Ouro', bg: '#0f172a', accent: '#f59e0b' },
+                      { label: 'Fogo & Brasa', bg: '#7f1d1d', accent: '#fb923c' },
+                      { label: 'Esmeralda', bg: '#064e3b', accent: '#34d399' },
+                      { label: 'Roxo VIP', bg: '#3b0764', accent: '#c084fc' },
+                      { label: 'Azul Royal', bg: '#1e3a8a', accent: '#38bdf8' },
+                      { label: 'Vinho', bg: '#4c0519', accent: '#fb7185' },
+                    ].map((theme) => {
+                      const active =
+                        loyaltyCardBg.toLowerCase() === theme.bg &&
+                        loyaltyCardAccent.toLowerCase() === theme.accent
+                      return (
+                        <button
+                          key={theme.label}
+                          type="button"
+                          onClick={() => {
+                            setLoyaltyCardBg(theme.bg)
+                            setLoyaltyCardAccent(theme.accent)
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                            active
+                              ? 'border-slate-900 bg-white shadow-xs ring-2 ring-slate-900/15 text-slate-900'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                            style={{
+                              background: `linear-gradient(135deg, ${theme.bg} 50%, ${theme.accent} 50%)`,
+                            }}
+                          />
+                          {theme.label}
+                        </button>
+                      )
+                    })}
+                    <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl border border-slate-200 bg-white text-[10px] font-bold text-slate-600 cursor-pointer">
+                      <span>Fundo</span>
+                      <input
+                        type="color"
+                        value={loyaltyCardBg}
+                        onChange={(e) => setLoyaltyCardBg(e.target.value)}
+                        className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl border border-slate-200 bg-white text-[10px] font-bold text-slate-600 cursor-pointer">
+                      <span>Destaque</span>
+                      <input
+                        type="color"
+                        value={loyaltyCardAccent}
+                        onChange={(e) => setLoyaltyCardAccent(e.target.value)}
+                        className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Ícone do carimbo */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase text-slate-500">
+                    Ícone do Carimbo
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['★', '🍔', '🍕', '🍣', '🔥', '👑', '🎁', '❤️', '🥤', '🌮'].map((ic) => (
+                      <button
+                        key={ic}
+                        type="button"
+                        onClick={() => setLoyaltyCardIcon(ic)}
+                        className={`w-8 h-8 rounded-xl border text-sm font-bold flex items-center justify-center cursor-pointer transition ${
+                          loyaltyCardIcon === ic
+                            ? 'border-[#bd1826] bg-rose-50 ring-2 ring-[#bd1826]/20 scale-105'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        {ic}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               {/* Prévia Ao Vivo do Cartão Digital do Cliente */}
               {(() => {
                 const target = Math.max(1, parseInt(loyaltyMinResgate, 10) || 10)
                 const sampleFilled = Math.min(target, Math.max(1, Math.round(target * 0.4)))
                 const slots = Math.min(12, target)
+                const cardBg = loyaltyCardBg || '#0f172a'
+                const cardAccent = loyaltyCardAccent || '#f59e0b'
+                const cardIcon = loyaltyCardIcon || '★'
                 return (
-                  <div className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-amber-950 text-white p-5 space-y-3.5 shadow-lg border border-amber-500/20">
-                    <div className="flex items-center justify-between gap-2">
+                  <div
+                    className="rounded-3xl text-white p-5 space-y-3.5 shadow-lg border relative overflow-hidden"
+                    style={{
+                      background: `linear-gradient(135deg, ${cardBg} 0%, ${cardBg}dd 65%, ${cardAccent}55 100%)`,
+                      borderColor: `${cardAccent}55`,
+                    }}
+                  >
+                    <div
+                      className="pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full blur-2xl opacity-35"
+                      style={{ background: cardAccent }}
+                    />
+                    <div className="relative z-10 flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-400">
-                          Prévia do Cartão do Cliente
+                        <div
+                          className="text-[10px] font-extrabold uppercase tracking-widest flex items-center gap-1"
+                          style={{ color: cardAccent }}
+                        >
+                          <span>{cardIcon}</span>
+                          <span>{loyaltyCardTitle.trim() || 'Cartão Fidelidade'}</span>
                         </div>
                         <div className="text-sm font-black mt-0.5">
-                          {loyaltyModo === 'carimbos'
-                            ? `Complete ${target} pedidos e ganhe R$ ${loyaltyValorDesc || '0,00'} OFF`
-                            : `Junte ${target} pontos e ganhe R$ ${loyaltyValorDesc || '0,00'} OFF`}
+                          {loyaltyCardSubtitle.trim() ||
+                            (loyaltyModo === 'carimbos'
+                              ? `Complete ${target} pedidos e ganhe R$ ${loyaltyValorDesc || '0,00'} OFF`
+                              : `Junte ${target} pontos e ganhe R$ ${loyaltyValorDesc || '0,00'} OFF`)}
                         </div>
                       </div>
-                      <span className="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/30 text-amber-300 text-[11px] font-black tabular-nums">
+                      <span
+                        className="px-2.5 py-1 rounded-full text-[11px] font-black tabular-nums border"
+                        style={{
+                          background: `${cardAccent}28`,
+                          borderColor: `${cardAccent}66`,
+                          color: cardAccent,
+                        }}
+                      >
                         {sampleFilled}/{target} {loyaltyModo === 'carimbos' ? 'selos' : 'pts'}
                       </span>
                     </div>
 
                     {loyaltyModo === 'carimbos' ? (
-                      <div className="flex flex-wrap gap-2">
+                      <div className="relative z-10 flex flex-wrap gap-2">
                         {Array.from({ length: slots }).map((_, idx) => {
                           const filled = idx < sampleFilled
                           return (
@@ -5138,31 +5304,35 @@ export function SettingsPage() {
                               key={idx}
                               className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-black transition ${
                                 filled
-                                  ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/30'
-                                  : 'border border-dashed border-white/25 bg-white/5 text-white/30'
+                                  ? 'text-slate-950 shadow-md'
+                                  : 'border border-dashed border-white/25 bg-white/5 text-white/35'
                               }`}
+                              style={filled ? { background: cardAccent } : undefined}
                             >
-                              {filled ? '★' : idx + 1}
+                              {filled ? cardIcon : idx + 1}
                             </div>
                           )
                         })}
                       </div>
                     ) : (
-                      <div className="space-y-1.5">
+                      <div className="relative z-10 space-y-1.5">
                         <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
-                            style={{ width: `${Math.min(100, Math.round((sampleFilled / target) * 100))}%` }}
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.min(100, Math.round((sampleFilled / target) * 100))}%`,
+                              background: cardAccent,
+                            }}
                           />
                         </div>
-                        <div className="text-[11px] text-slate-300">
+                        <div className="text-[11px] text-white/80">
                           A cada <b>R$ 100,00</b> em pedidos ganha{' '}
                           <b>{Math.floor(100 * (parseFloat(loyaltyPtsPorReal.replace(',', '.')) || 0))} pontos</b>.
                         </div>
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-amber-200/80 font-semibold pt-1 border-t border-white/10">
+                    <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-white/75 font-semibold pt-1.5 border-t border-white/15">
                       {parseReaisToCents(loyaltyPedidoMin) > 0 && (
                         <span>Pedido mín.: R$ {loyaltyPedidoMin}</span>
                       )}
