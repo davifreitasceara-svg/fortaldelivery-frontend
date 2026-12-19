@@ -210,6 +210,16 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
   } | null>(null)
   const [couponError, setCouponError] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
+  const [totemAccountMode, setTotemAccountMode] = useState<'guest' | 'login'>('guest')
+  const [totemLoginPhone, setTotemLoginPhone] = useState('')
+  const [totemLoginPass, setTotemLoginPass] = useState('')
+  const [totemLoginBusy, setTotemLoginBusy] = useState(false)
+  const [totemLoginError, setTotemLoginError] = useState('')
+  const [totemAccount, setTotemAccount] = useState<{
+    nome: string
+    telefone: string
+    loyalty_points: number
+  } | null>(null)
 
   // Tela de Sucesso (Número para Retirada + Reset automático)
   const [completedOrder, setCompletedOrder] = useState<{
@@ -359,6 +369,11 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
               clearInterval(poll)
               clearInterval(countdown)
               qc.invalidateQueries({ queryKey: ['admin-orders'] })
+              if (typeof BroadcastChannel !== 'undefined') {
+                const ch = new BroadcastChannel('fortal-live-sync')
+                ch.postMessage({ type: 'order-updated' })
+                ch.close()
+              }
             }
           }
         })
@@ -393,6 +408,11 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     setCart([])
     setCustomerName('')
     setCustomerPhone('')
+    setTotemAccount(null)
+    setTotemAccountMode('guest')
+    setTotemLoginPhone('')
+    setTotemLoginPass('')
+    setTotemLoginError('')
     setPayment(availablePaymentOptions[0]?.id || 'pix')
     setCashReceived('')
     setCouponInput('')
@@ -2763,37 +2783,184 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-extrabold uppercase text-slate-600 mb-1.5">
-                  {isBalcaoMode
-                    ? 'Nome do Cliente (para retirada — opcional)'
-                    : 'Seu Nome (para chamar sua senha) *'}
-                </label>
-                <input
-                  required={!isBalcaoMode}
-                  autoFocus
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder={
-                    isBalcaoMode
-                      ? 'Ex: João Silva (ou deixe vazio para Balcão)'
-                      : 'Digite seu nome...'
-                  }
-                  className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-[#bd1826] outline-none text-sm font-bold"
-                />
-              </div>
+              {!isBalcaoMode && (
+                <div className="space-y-3">
+                  {totemAccount ? (
+                    <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                          ✓ Conta do Cardápio Conectada
+                        </div>
+                        <div className="text-sm font-black text-slate-900 truncate">
+                          {totemAccount.nome}
+                        </div>
+                        <div className="text-[11px] font-bold text-emerald-800">
+                          {totemAccount.telefone} • ⭐ {totemAccount.loyalty_points} pts fidelidade
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTotemAccount(null)
+                          setCustomerName('')
+                          setCustomerPhone('')
+                          setTotemAccountMode('guest')
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-[11px] font-extrabold text-slate-600 hover:text-rose-600 cursor-pointer shrink-0"
+                      >
+                        Trocar
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTotemAccountMode('guest')
+                            setTotemLoginError('')
+                          }}
+                          className={`py-2 px-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                            totemAccountMode === 'guest'
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          👤 Pedido Rápido
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTotemAccountMode('login')
+                            setTotemLoginError('')
+                          }}
+                          className={`py-2 px-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                            totemAccountMode === 'login'
+                              ? 'bg-white text-[#bd1826] shadow-xs'
+                              : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          🔑 Tenho conta no Cardápio
+                        </button>
+                      </div>
 
-              <div>
-                <label className="block text-xs font-extrabold uppercase text-slate-500 mb-1.5">
-                  WhatsApp (opcional — para receber o status)
-                </label>
-                <input
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="(85) 99999-9999"
-                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 focus:border-[#bd1826] outline-none text-sm"
-                />
-              </div>
+                      {totemAccountMode === 'login' && (
+                        <div className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-200/80 space-y-2.5">
+                          <div className="text-[11px] font-bold text-rose-900">
+                            Entre com o WhatsApp e senha da sua conta do cardápio para pontuar no fidelidade e acompanhar nos seus pedidos.
+                          </div>
+                          <input
+                            type="tel"
+                            value={totemLoginPhone}
+                            onChange={(e) => setTotemLoginPhone(e.target.value)}
+                            placeholder="Seu WhatsApp (ex: 85999999999)"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-[#bd1826] outline-none text-sm font-semibold"
+                          />
+                          <input
+                            type="password"
+                            value={totemLoginPass}
+                            onChange={(e) => setTotemLoginPass(e.target.value)}
+                            placeholder="Sua senha do cardápio"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-[#bd1826] outline-none text-sm font-semibold"
+                          />
+                          {totemLoginError && (
+                            <div className="text-xs font-bold text-rose-700">
+                              {totemLoginError}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            disabled={totemLoginBusy}
+                            onClick={async () => {
+                              const digits = totemLoginPhone.replace(/\D/g, '')
+                              if (digits.length < 10) {
+                                setTotemLoginError('Informe seu WhatsApp com DDD.')
+                                return
+                              }
+                              if (totemLoginPass.trim().length < 4) {
+                                setTotemLoginError('Informe sua senha do cardápio.')
+                                return
+                              }
+                              setTotemLoginBusy(true)
+                              setTotemLoginError('')
+                              try {
+                                const res = await apiFetch<{
+                                  customer: {
+                                    nome: string
+                                    telefone: string
+                                    loyalty_points?: number
+                                  }
+                                }>(`/api/public/stores/${sigla}/customer`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    telefone: digits,
+                                    password: totemLoginPass.trim(),
+                                  }),
+                                })
+                                setTotemAccount({
+                                  nome: res.customer.nome,
+                                  telefone: res.customer.telefone || digits,
+                                  loyalty_points: res.customer.loyalty_points || 0,
+                                })
+                                setCustomerName(res.customer.nome)
+                                setCustomerPhone(res.customer.telefone || digits)
+                                setTotemLoginPass('')
+                              } catch (err) {
+                                setTotemLoginError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'WhatsApp ou senha inválidos.',
+                                )
+                              } finally {
+                                setTotemLoginBusy(false)
+                              }
+                            }}
+                            className="w-full py-2.5 rounded-xl bg-[#bd1826] hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 transition"
+                          >
+                            {totemLoginBusy ? 'Entrando...' : 'Entrar na minha conta'}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {(isBalcaoMode || (!totemAccount && totemAccountMode === 'guest')) && (
+                <>
+                  <div>
+                    <label className="block text-xs font-extrabold uppercase text-slate-600 mb-1.5">
+                      {isBalcaoMode
+                        ? 'Nome do Cliente (para retirada — opcional)'
+                        : 'Seu Nome (para chamar sua senha) *'}
+                    </label>
+                    <input
+                      required={!isBalcaoMode}
+                      autoFocus
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder={
+                        isBalcaoMode
+                          ? 'Ex: João Silva (ou deixe vazio para Balcão)'
+                          : 'Digite seu nome...'
+                      }
+                      className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-[#bd1826] outline-none text-sm font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold uppercase text-slate-500 mb-1.5">
+                      WhatsApp (opcional — para receber o status)
+                    </label>
+                    <input
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="(85) 99999-9999"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 focus:border-[#bd1826] outline-none text-sm"
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="space-y-3">
                 <label className="block text-xs font-extrabold uppercase text-slate-600">

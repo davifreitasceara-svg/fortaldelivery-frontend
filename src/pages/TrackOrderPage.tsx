@@ -296,7 +296,10 @@ export function TrackOrderPage() {
       return
     }
     const calcRemaining = () => {
-      const parsed = Date.parse((data.data_pedido || '').replace(' ', 'T'))
+      const raw = (data.data_pedido || '').trim()
+      if (!raw) return 600
+      const iso = raw.includes('Z') || raw.includes('+') ? raw : `${raw.replace(' ', 'T')}Z`
+      const parsed = Date.parse(iso)
       if (Number.isNaN(parsed)) return 600
       const elapsed = Math.floor((Date.now() - parsed) / 1000)
       return Math.max(0, 600 - Math.max(0, elapsed))
@@ -314,8 +317,9 @@ export function TrackOrderPage() {
   }, [data?.status, data?.data_pedido, refetch])
 
   // Polling automático de confirmação do pagamento online (Mercado Pago / PagSeguro)
+  const onlinePayStatus = onlinePay?.status
   useEffect(() => {
-    if (!rastreio || !onlinePay || onlinePay.status === 'approved' || onlinePay.status === 'expired') return
+    if (!rastreio || !onlinePayStatus || onlinePayStatus === 'approved' || onlinePayStatus === 'expired') return
     const t = setInterval(() => {
       apiFetch<NonNullable<TrackOrderData['online_payment']>>(
         `/api/public/payment/status/${rastreio}`,
@@ -325,9 +329,9 @@ export function TrackOrderPage() {
           if (res.status === 'approved' || res.status === 'expired') refetch()
         })
         .catch(() => {})
-    }, 5000)
+    }, 3500)
     return () => clearInterval(t)
-  }, [rastreio, onlinePay, refetch])
+  }, [rastreio, onlinePayStatus, refetch])
 
   // Sincronização de notificações de status
   useEffect(() => {
