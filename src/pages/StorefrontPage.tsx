@@ -540,6 +540,25 @@ function MobileStorefrontView() {
     },
   })
 
+  // Sincroniza bairroId automaticamente quando bairroText combina com um bairro cadastrado na loja
+  useEffect(() => {
+    const list = data?.neighborhoods || []
+    if (list.length === 0) return
+    const norm = stripAccentsLower(bairroText.trim())
+    if (!norm) return
+    const currentObj = list.find((b) => b.bairro_id === bairroId)
+    if (currentObj && stripAccentsLower(currentObj.bairro) === norm) return
+    const matched = list.find(
+      (b) =>
+        stripAccentsLower(b.bairro) === norm ||
+        stripAccentsLower(b.bairro).includes(norm) ||
+        norm.includes(stripAccentsLower(b.bairro)),
+    )
+    if (matched && matched.bairro_id !== bairroId) {
+      setBairroId(matched.bairro_id)
+    }
+  }, [bairroText, data?.neighborhoods, bairroId])
+
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-400">

@@ -596,6 +596,8 @@ export function SettingsPage() {
   const [fees, setFees] = useState<Record<number, string>>({})
   const [bairroSearch, setBairroSearch] = useState('')
   const [bulkBairroFee, setBulkBairroFee] = useState('')
+  const [newBairroName, setNewBairroName] = useState('')
+  const [newBairroFee, setNewBairroFee] = useState('7,00')
   const [kmRanges, setKmRanges] = useState<KmRange[]>([])
   const [simOrderValue, setSimOrderValue] = useState('45,00')
   const [simKm, setSimKm] = useState(3)
@@ -1036,6 +1038,57 @@ export function SettingsPage() {
         ch.close()
       }
       notify('Regras de frete salvas e aplicadas ao cardápio!')
+    },
+    onError: (e: Error) => notify(e.message, 'err'),
+  })
+
+  const createNeighborhoodMut = useMutation({
+    mutationFn: () =>
+      apiFetch<{ ok: boolean; bairro_id: number; bairro: string; valor_cents: number }>(
+        '/api/admin/settings/neighborhoods',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            bairro: newBairroName.trim(),
+            valor_cents: parseReaisToCents(newBairroFee),
+          }),
+        },
+      ),
+    onSuccess: (res) => {
+      setNewBairroName('')
+      setFees((prev) => ({
+        ...prev,
+        [res.bairro_id]: (res.valor_cents / 100).toFixed(2).replace('.', ','),
+      }))
+      qc.invalidateQueries({ queryKey: ['admin-settings'] })
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('fortal-live-sync')
+        ch.postMessage({ type: 'storefront-updated' })
+        ch.close()
+      }
+      notify(`Bairro "${res.bairro}" adicionado com taxa R$ ${(res.valor_cents / 100).toFixed(2).replace('.', ',')}!`)
+    },
+    onError: (e: Error) => notify(e.message, 'err'),
+  })
+
+  const deleteNeighborhoodMut = useMutation({
+    mutationFn: (bairroId: number) =>
+      apiFetch(`/api/admin/settings/neighborhoods/${bairroId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_res, bairroId) => {
+      setFees((prev) => {
+        const copy = { ...prev }
+        delete copy[bairroId]
+        return copy
+      })
+      qc.invalidateQueries({ queryKey: ['admin-settings'] })
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('fortal-live-sync')
+        ch.postMessage({ type: 'storefront-updated' })
+        ch.close()
+      }
+      notify('Bairro removido da lista de entrega!')
     },
     onError: (e: Error) => notify(e.message, 'err'),
   })
@@ -2027,6 +2080,40 @@ export function SettingsPage() {
 
                   {tipoFrete === 'bairro' && (
                     <div className="space-y-3">
+                      {/* Adicionar Novo Bairro */}
+                      <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                        <input
+                          value={newBairroName}
+                          onChange={(e) => setNewBairroName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && newBairroName.trim()) {
+                              e.preventDefault()
+                              createNeighborhoodMut.mutate()
+                            }
+                          }}
+                          placeholder="Novo bairro (ex: Granja Lisboa, Messejana...)"
+                          className="flex-1 min-w-[180px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold outline-none focus:border-slate-400"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-slate-400">R$</span>
+                          <input
+                            value={newBairroFee}
+                            onChange={(e) => setNewBairroFee(maskMoney(e.target.value))}
+                            placeholder="7,00"
+                            className="w-20 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-right text-emerald-700 outline-none focus:border-slate-400"
+                          />
+                          <button
+                            type="button"
+                            disabled={!newBairroName.trim() || createNeighborhoodMut.isPending}
+                            onClick={() => createNeighborhoodMut.mutate()}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap transition"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Adicionar Bairro
+                          </button>
+                        </div>
+                      </div>
+
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="relative flex-1 min-w-[180px]">
                           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -2088,6 +2175,14 @@ export function SettingsPage() {
                                 placeholder="0,00"
                                 className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs font-extrabold text-right text-emerald-700 outline-none focus:border-slate-400"
                               />
+                              <button
+                                type="button"
+                                onClick={() => deleteNeighborhoodMut.mutate(n.bairro_id)}
+                                title={`Remover ${n.bairro}`}
+                                className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
                         ))}
