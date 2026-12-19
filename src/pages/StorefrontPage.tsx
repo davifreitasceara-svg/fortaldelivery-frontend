@@ -1886,7 +1886,7 @@ function MobileStorefrontView() {
             </span>
           </div>
 
-          <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex gap-3 overflow-x-auto pb-1.5 pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {(data.coupons || []).map((c) => {
               const pct = (c.percent_bps / 100).toLocaleString('pt-BR', {
                 maximumFractionDigits: 1,
@@ -1911,38 +1911,99 @@ function MobileStorefrontView() {
                       setCouponError('')
                     }
                   }}
-                  className={`shrink-0 ${cardRadiusCls} border px-3.5 py-2.5 flex items-center gap-3 text-left transition cursor-pointer ${
+                  className={`group relative shrink-0 rounded-2xl border overflow-hidden flex items-stretch text-left transition-all duration-200 cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] ${
                     isApplied
-                      ? 'border-emerald-500 bg-emerald-500/10'
+                      ? isDark
+                        ? 'border-emerald-500/70 bg-emerald-950/35 shadow-sm shadow-emerald-500/15'
+                        : 'border-emerald-400 bg-emerald-50/60 shadow-sm shadow-emerald-500/10'
                       : isDark
                         ? 'bg-neutral-900 border-neutral-800 hover:border-neutral-700'
-                        : 'bg-white border-neutral-200 hover:border-neutral-300'
+                        : 'bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs'
                   }`}
                 >
-                  <Ticket
-                    className="w-4 h-4 shrink-0"
-                    style={{ color: isApplied ? '#10b981' : accent }}
-                  />
-                  <div className="min-w-0">
-                    <div
-                      className={`text-xs font-bold leading-tight ${
-                        isDark ? 'text-white' : 'text-neutral-900'
-                      }`}
-                    >
-                      {pct}% OFF · <span className="font-mono">{c.cupom_codigo}</span>
-                    </div>
-                    <div className="text-[10px] text-neutral-400 mt-0.5">
-                      {c.valid_until ? `Até ${c.valid_until}` : 'Válido no pedido'}
-                    </div>
-                  </div>
-                  <span
-                    className={`ml-1 text-[11px] font-bold shrink-0 ${
-                      isApplied ? 'text-emerald-600' : ''
-                    }`}
-                    style={!isApplied ? { color: accent } : undefined}
+                  {/* Canhoto esquerdo estilo voucher com % OFF em destaque */}
+                  <div
+                    className="relative px-3.5 py-2.5 flex flex-col items-center justify-center min-w-[74px] text-white shrink-0"
+                    style={{
+                      background: isApplied
+                        ? 'linear-gradient(135deg, #059669, #10b981)'
+                        : `linear-gradient(135deg, ${accent}, #f97316)`,
+                    }}
                   >
-                    {isApplied ? 'Aplicado ✓' : 'Aplicar'}
-                  </span>
+                    <Ticket className="w-3.5 h-3.5 opacity-80 mb-0.5" />
+                    <span className="text-base font-black leading-none tracking-tight tabular-nums">
+                      {pct}%
+                    </span>
+                    <span className="text-[9px] font-extrabold uppercase tracking-widest opacity-90 mt-0.5">
+                      OFF
+                    </span>
+                  </div>
+
+                  {/* Linha picotada + recortes de ingresso (topo e base) */}
+                  <div className="relative flex items-center">
+                    <span
+                      className={`absolute -top-2 -left-2 w-4 h-4 rounded-full border ${
+                        isDark
+                          ? 'bg-slate-950 border-neutral-800'
+                          : 'bg-slate-50 border-slate-200/90'
+                      }`}
+                    />
+                    <div
+                      className={`h-full border-l border-dashed ${
+                        isApplied
+                          ? 'border-emerald-300'
+                          : isDark
+                            ? 'border-neutral-700'
+                            : 'border-slate-200'
+                      }`}
+                    />
+                    <span
+                      className={`absolute -bottom-2 -left-2 w-4 h-4 rounded-full border ${
+                        isDark
+                          ? 'bg-slate-950 border-neutral-800'
+                          : 'bg-slate-50 border-slate-200/90'
+                      }`}
+                    />
+                  </div>
+
+                  {/* Corpo do cupom: código + validade + botão */}
+                  <div className="px-3.5 py-2.5 flex items-center gap-3 min-w-0">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-block font-mono text-xs font-extrabold tracking-wider px-2 py-0.5 rounded-md border ${
+                            isApplied
+                              ? isDark
+                                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                                : 'bg-emerald-100/80 border-emerald-200 text-emerald-800'
+                              : isDark
+                                ? 'bg-neutral-800 border-neutral-700 text-white'
+                                : 'bg-slate-100 border-slate-200/80 text-slate-800'
+                          }`}
+                        >
+                          {c.cupom_codigo}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-[10px] font-medium ${
+                          isDark ? 'text-neutral-400' : 'text-slate-500'
+                        }`}
+                      >
+                        {c.valid_until ? `Válido até ${c.valid_until}` : 'Válido neste pedido'}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold shrink-0 transition ${
+                        isApplied
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-white shadow-2xs group-hover:brightness-110'
+                      }`}
+                      style={!isApplied ? { backgroundColor: accent } : undefined}
+                    >
+                      {isApplied ? '✓ Aplicado' : 'Aplicar'}
+                    </span>
+                  </div>
                 </button>
               )
             })}
