@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { apiFetch, getStoredUser } from '../lib/api'
 import { formatBRL } from '../lib/format'
+import { printQzCashClosing } from '../lib/qzTray'
 
 interface CashSession {
   id: number
@@ -233,9 +234,59 @@ export function CashRegisterPage() {
   const storeName = user?.store_name || 'FortalDelivery'
 
   const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null)
+  const [printingId, setPrintingId] = useState<number | null>(null)
   const notify = (msg: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ msg, type })
     setTimeout(() => setToast(null), 4000)
+  }
+
+  const { data: settingsData } = useQuery({
+    queryKey: ['admin-settings-printer-cash'],
+    queryFn: () =>
+      apiFetch<{ printer?: string; receipt_layout?: { paper_width_mm?: number } }>(
+        '/api/admin/settings',
+      ),
+    staleTime: 60_000,
+  })
+
+  const handlePrintClosing = async (sess: CashSession) => {
+    setPrintingId(sess.id)
+    try {
+      const target = await printQzCashClosing(settingsData?.printer, {
+        storeName,
+        sessionId: sess.id,
+        openedAt: fmtDateTime(sess.opened_at),
+        openedBy: sess.opened_by,
+        closedAt: fmtDateTime(sess.closed_at),
+        closedBy: sess.closed_by || '-',
+        salesCount: sess.sales_count,
+        salesCashCents: sess.sales_cash_cents,
+        salesPixCents: sess.sales_pix_cents,
+        salesCreditCents: sess.sales_credit_cents,
+        salesDebitCents: sess.sales_debit_cents,
+        salesOtherCents: sess.sales_other_cents,
+        salesTotalCents: sess.sales_total_cents,
+        deliveryFeeCents: sess.delivery_fee_cents,
+        discountCents: sess.discount_cents,
+        canceledCount: sess.canceled_count,
+        canceledCents: sess.canceled_cents,
+        openingBalanceCents: sess.opening_balance_cents,
+        totalSuprimentosCents: sess.total_suprimentos_cents,
+        totalSangriasCents: sess.total_sangrias_cents,
+        expectedCashCents: sess.expected_cash_cents,
+        countedCashCents: sess.counted_cash_cents,
+        differenceCents: sess.difference_cents,
+        closingNotes: sess.closing_notes,
+        widthMm: settingsData?.receipt_layout?.paper_width_mm || 80,
+      })
+      notify(`Comprovante #${sess.id} impresso na térmica (${target})!`)
+    } catch {
+      // Fallback para impressão do navegador caso QZ Tray não esteja conectado neste dispositivo
+      printClosingReceipt(sess, storeName)
+      notify('QZ Tray não conectado — abrindo impressão do navegador.', 'ok')
+    } finally {
+      setPrintingId(null)
+    }
   }
 
   // Formulário de abertura
@@ -420,7 +471,8 @@ export function CashRegisterPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => printClosingReceipt(justClosedSession, storeName)}
+              onClick={() => handlePrintClosing(justClosedSession)}
+              disabled={printingId === justClosedSession.id}
               className="px-4 py-2.5 rounded-xl bg-white text-emerald-800 hover:bg-emerald-50 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
               <Printer className="w-4 h-4" />
@@ -707,7 +759,8 @@ export function CashRegisterPage() {
 
           <button
             type="button"
-            onClick={() => printClosingReceipt(closedToday, storeName)}
+            onClick={() => handlePrintClosing(closedToday)}
+            disabled={printingId === closedToday.id}
             className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
@@ -856,7 +909,8 @@ export function CashRegisterPage() {
                     <td className="py-3 pl-3 text-right">
                       <button
                         type="button"
-                        onClick={() => printClosingReceipt(h, storeName)}
+                        onClick={() => handlePrintClosing(h)}
+                        disabled={printingId === h.id}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />

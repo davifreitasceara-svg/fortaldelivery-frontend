@@ -1297,3 +1297,132 @@ export async function printQzTableBillTest(
   })
   return target
 }
+
+export interface EscPosCashClosingOptions {
+  storeName: string
+  sessionId: number
+  openedAt: string
+  openedBy: string
+  closedAt: string
+  closedBy: string
+  salesCount: number
+  salesCashCents: number
+  salesPixCents: number
+  salesCreditCents: number
+  salesDebitCents: number
+  salesOtherCents: number
+  salesTotalCents: number
+  deliveryFeeCents: number
+  discountCents: number
+  canceledCount: number
+  canceledCents: number
+  openingBalanceCents: number
+  totalSuprimentosCents: number
+  totalSangriasCents: number
+  expectedCashCents: number
+  countedCashCents: number
+  differenceCents: number
+  closingNotes?: string | null
+  widthMm?: number
+}
+
+export function buildEscPosCashClosing(opts: EscPosCashClosingOptions): string[] {
+  const cols = (opts.widthMm || 80) <= 58 ? 32 : 48
+  const sep = '-'.repeat(cols)
+  const sepEq = '='.repeat(cols)
+  const two = (l: string, r: string) => padLine(l, r, cols).trimEnd()
+  const diffLabel =
+    opts.differenceCents === 0
+      ? 'CAIXA BATIDO (R$ 0,00)'
+      : opts.differenceCents > 0
+        ? `SOBRA: +${formatBRL(opts.differenceCents)}`
+        : `FALTA (QUEBRA): -${formatBRL(Math.abs(opts.differenceCents))}`
+
+  const data: string[] = [
+    ESC_INIT,
+    CODEPAGE_CP860,
+    FONT_A,
+    ALIGN_CENTER,
+    BOLD_ON,
+    DOUBLE_HEIGHT_ON,
+    `${cleanEscPos(opts.storeName || 'FortalDelivery').toUpperCase()}\n`,
+    DOUBLE_OFF,
+    `FECHAMENTO DE CAIXA #${opts.sessionId}\n`,
+    BOLD_OFF,
+    ALIGN_LEFT,
+    `${sepEq}\n`,
+    `${two('Abertura:', opts.openedAt)}\n`,
+    `${two('Aberto por:', opts.openedBy)}\n`,
+    `${two('Fechamento:', opts.closedAt || '-')}\n`,
+    `${two('Fechado por:', opts.closedBy || '-')}\n`,
+    `${sep}\n`,
+    BOLD_ON,
+    `RESUMO DE VENDAS (${opts.salesCount} pedidos)\n`,
+    BOLD_OFF,
+    `${two('Dinheiro:', formatBRL(opts.salesCashCents))}\n`,
+    `${two('PIX / Digital:', formatBRL(opts.salesPixCents))}\n`,
+    `${two('Cartao Credito:', formatBRL(opts.salesCreditCents))}\n`,
+    `${two('Cartao Debito:', formatBRL(opts.salesDebitCents))}\n`,
+  ]
+
+  if (opts.salesOtherCents > 0) {
+    data.push(`${two('Outros / Apps:', formatBRL(opts.salesOtherCents))}\n`)
+  }
+
+  data.push(
+    BOLD_ON,
+    `${two('TOTAL VENDAS:', formatBRL(opts.salesTotalCents))}\n`,
+    BOLD_OFF,
+    `${two('Taxas de Entrega:', formatBRL(opts.deliveryFeeCents))}\n`,
+    `${two('Descontos:', `-${formatBRL(opts.discountCents)}`)}\n`,
+    `${two(`Cancelados (${opts.canceledCount}):`, formatBRL(opts.canceledCents))}\n`,
+    `${sep}\n`,
+    BOLD_ON,
+    `CONFERENCIA DE GAVETA (DINHEIRO)\n`,
+    BOLD_OFF,
+    `${two('Fundo de troco:', formatBRL(opts.openingBalanceCents))}\n`,
+    `${two('(+) Vendas Dinheiro:', formatBRL(opts.salesCashCents))}\n`,
+    `${two('(+) Suprimentos:', formatBRL(opts.totalSuprimentosCents))}\n`,
+    `${two('(-) Sangrias:', `-${formatBRL(opts.totalSangriasCents)}`)}\n`,
+    BOLD_ON,
+    `${two('Esperado Gaveta:', formatBRL(opts.expectedCashCents))}\n`,
+    `${two('Contado Gaveta:', formatBRL(opts.countedCashCents))}\n`,
+    BOLD_OFF,
+    `${sepEq}\n`,
+    ALIGN_CENTER,
+    BOLD_ON,
+    DOUBLE_HEIGHT_ON,
+    `${cleanEscPos(diffLabel)}\n`,
+    DOUBLE_OFF,
+    BOLD_OFF,
+    ALIGN_LEFT,
+  )
+
+  if (opts.closingNotes && opts.closingNotes.trim()) {
+    data.push(`${sep}\n`, `Obs: ${cleanEscPos(opts.closingNotes.trim())}\n`)
+  }
+
+  data.push(
+    '\n\n',
+    ALIGN_CENTER,
+    '________________________________\n',
+    'Assinatura Operador / Gerente\n',
+    `${sep}\n`,
+    `Impresso em ${cleanEscPos(new Date().toLocaleString('pt-BR'))}\n`,
+    '\n\n\n\n\n',
+    CUT_PAPER,
+  )
+
+  return data
+}
+
+export async function printQzCashClosing(
+  printerName: string | undefined | null,
+  opts: EscPosCashClosingOptions,
+): Promise<string> {
+  const qz = await connectQz()
+  const target = await resolvePhysicalQzPrinter(qz, printerName)
+  const lines = buildEscPosCashClosing(opts)
+  await printEscPosSilent(target, lines, 1)
+  return target
+}
