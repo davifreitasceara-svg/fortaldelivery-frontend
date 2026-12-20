@@ -172,37 +172,13 @@ export function LoyaltyCardVisual({
         color: textPrimary,
       }}
     >
-      {/* Marca d'água oficial do símbolo FortalDelivery (Fortaleza) no canto inferior direito */}
-      <div
-        className="pointer-events-none absolute -bottom-5 -right-4 opacity-[0.09] -rotate-12"
-        style={{ color: lightBg ? safeAccent : '#ffffff' }}
+      {/* Marca d'água sutil da logo oficial FortalDelivery no canto inferior direito */}
+      <img
+        src={lightBg ? '/assets/img/fortaldelivery/logo_color.png' : '/assets/img/fortaldelivery/logo_white.png'}
+        alt=""
         aria-hidden="true"
-      >
-        <svg
-          viewBox="0 0 120 96"
-          className="w-36 h-28"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="5.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {/* Base / muralha */}
-          <path d="M12 82 H108" />
-          {/* Torre esquerda */}
-          <path d="M18 82 V42 H26 V49 H33 V42 H41 V52" />
-          {/* Torre central mais alta (Fortaleza) */}
-          <path d="M41 52 V24 H49 V31 H56 V24 H64 V31 H71 V24 H79 V52" />
-          {/* Torre direita */}
-          <path d="M79 52 V42 H87 V49 H94 V42 H102 V82" />
-          {/* Portão em arco central */}
-          <path d="M51 82 V64 C51 58.5 55 55 60 55 C65 55 69 58.5 69 64 V82" />
-          {/* Janelas das torres */}
-          <rect x="27" y="59" width="6" height="9" rx="1.5" fill="currentColor" stroke="none" />
-          <rect x="87" y="59" width="6" height="9" rx="1.5" fill="currentColor" stroke="none" />
-          <rect x="57" y="38" width="6" height="8" rx="1.5" fill="currentColor" stroke="none" />
-        </svg>
-      </div>
+        className="pointer-events-none select-none absolute bottom-2.5 right-3.5 h-5 sm:h-6 w-auto object-contain opacity-65"
+      />
 
       {/* Cabeçalho: Avatar / Logo + Kicker + Título + Pill Contador */}
       <div className="relative z-10 flex items-center justify-between gap-3">
@@ -351,9 +327,9 @@ export function LoyaltyCardVisual({
         )}
       </div>
 
-      {/* Rodapé: Recompensa à esquerda + Selo da marca à direita */}
+      {/* Rodapé: Recompensa à esquerda + espaço reservado para a logo FortalDelivery à direita */}
       <div className="relative z-10 space-y-1.5 pt-1">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex items-end justify-between gap-3 pr-28">
           <div className="text-xs leading-snug">
             <span style={{ color: textMuted }}>Recompensa: </span>
             <strong className="font-extrabold">{rewardLabel}</strong>
