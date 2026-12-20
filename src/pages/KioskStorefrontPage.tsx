@@ -219,7 +219,9 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     nome: string
     telefone: string
     loyalty_points: number
+    session_token: string
   } | null>(null)
+  const [useLoyaltyPoints, setUseLoyaltyPoints] = useState(false)
 
   // Tela de Sucesso (Número para Retirada + Reset automático)
   const [completedOrder, setCompletedOrder] = useState<{
@@ -409,6 +411,7 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
     setCustomerName('')
     setCustomerPhone('')
     setTotemAccount(null)
+    setUseLoyaltyPoints(false)
     setTotemAccountMode('guest')
     setTotemLoginPhone('')
     setTotemLoginPass('')
@@ -448,7 +451,22 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
   const discountCents = appliedCoupon
     ? Math.round((subtotalCents * appliedCoupon.percent_bps) / 10000)
     : 0
-  const totalCents = Math.max(0, subtotalCents - discountCents)
+  const loyaltyCfg = data?.loyalty
+  const canRedeemLoyalty = Boolean(
+    loyaltyCfg?.ativo &&
+      totemAccount?.session_token &&
+      totemAccount.loyalty_points >= (loyaltyCfg.pontos_min_resgate || 100) &&
+      (loyaltyCfg.valor_desconto_cents || 0) > 0,
+  )
+  const loyaltyDiscountCents =
+    useLoyaltyPoints && canRedeemLoyalty && loyaltyCfg
+      ? Math.min(
+          loyaltyCfg.valor_desconto_cents,
+          Math.floor((subtotalCents * (loyaltyCfg.max_desconto_percent || 50)) / 100),
+          Math.max(0, subtotalCents - discountCents),
+        )
+      : 0
+  const totalCents = Math.max(0, subtotalCents - discountCents - loyaltyDiscountCents)
   const totalItems = cart.reduce((acc, i) => acc + i.qtd, 0)
   const receivedCents = parseReaisToCents(cashReceived)
   const trocoCents =
@@ -685,6 +703,8 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
               ? formatBRL(receivedCents)
               : '',
           cupom: appliedCoupon?.cupom || null,
+          use_loyalty_points: Boolean(totemAccount?.session_token && useLoyaltyPoints && canRedeemLoyalty),
+          customer_session_token: totemAccount?.session_token || undefined,
           bairro_id: null,
           endereco: '',
           numero: '',
@@ -2786,30 +2806,56 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
               {!isBalcaoMode && (
                 <div className="space-y-3">
                   {totemAccount ? (
-                    <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                          ✓ Conta do Cardápio Conectada
+                    <div className="space-y-2.5">
+                      <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                            ✓ Conta do Cardápio Conectada
+                          </div>
+                          <div className="text-sm font-black text-slate-900 truncate">
+                            {totemAccount.nome}
+                          </div>
+                          <div className="text-[11px] font-bold text-emerald-800">
+                            {totemAccount.telefone}
+                            {loyaltyCfg?.ativo
+                              ? ` • ⭐ ${totemAccount.loyalty_points}/${loyaltyCfg.pontos_min_resgate} ${
+                                  loyaltyCfg.modo === 'carimbos' ? 'carimbos' : 'pts'
+                                }`
+                              : ''}
+                          </div>
                         </div>
-                        <div className="text-sm font-black text-slate-900 truncate">
-                          {totemAccount.nome}
-                        </div>
-                        <div className="text-[11px] font-bold text-emerald-800">
-                          {totemAccount.telefone} • ⭐ {totemAccount.loyalty_points} pts fidelidade
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTotemAccount(null)
+                            setUseLoyaltyPoints(false)
+                            setCustomerName('')
+                            setCustomerPhone('')
+                            setTotemAccountMode('guest')
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-[11px] font-extrabold text-slate-600 hover:text-rose-600 cursor-pointer shrink-0"
+                        >
+                          Trocar
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTotemAccount(null)
-                          setCustomerName('')
-                          setCustomerPhone('')
-                          setTotemAccountMode('guest')
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-[11px] font-extrabold text-slate-600 hover:text-rose-600 cursor-pointer shrink-0"
-                      >
-                        Trocar
-                      </button>
+
+                      {canRedeemLoyalty && loyaltyCfg && (
+                        <label className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-amber-50 border-2 border-amber-300 cursor-pointer">
+                          <span className="text-xs font-extrabold text-amber-950">
+                            🎉 Trocar {loyaltyCfg.pontos_min_resgate}{' '}
+                            {loyaltyCfg.modo === 'carimbos' ? 'carimbos' : 'pts'} por{' '}
+                            <b className="text-emerald-700">
+                              {formatBRL(loyaltyCfg.valor_desconto_cents)} OFF
+                            </b>
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={useLoyaltyPoints}
+                            onChange={(e) => setUseLoyaltyPoints(e.target.checked)}
+                            className="w-4 h-4 accent-emerald-600 shrink-0"
+                          />
+                        </label>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -2887,23 +2933,36 @@ export function KioskStorefrontPage({ forceBalcao = false }: { forceBalcao?: boo
                                 const res = await apiFetch<{
                                   customer: {
                                     nome: string
-                                    telefone: string
-                                    loyalty_points?: number
+                                    celular?: string
+                                    telefone?: string
                                   }
+                                  loyalty_points?: number
+                                  session_token?: string
                                 }>(`/api/public/stores/${sigla}/customer`, {
                                   method: 'POST',
                                   body: JSON.stringify({
-                                    telefone: digits,
+                                    phone: digits,
                                     password: totemLoginPass.trim(),
                                   }),
                                 })
+                                const pts = res.loyalty_points ?? 0
+                                const phoneClean = res.customer.celular || res.customer.telefone || digits
                                 setTotemAccount({
                                   nome: res.customer.nome,
-                                  telefone: res.customer.telefone || digits,
-                                  loyalty_points: res.customer.loyalty_points || 0,
+                                  telefone: phoneClean,
+                                  loyalty_points: pts,
+                                  session_token: res.session_token || '',
                                 })
+                                if (
+                                  loyaltyCfg?.ativo &&
+                                  loyaltyCfg.resgate_automatico !== false &&
+                                  pts >= (loyaltyCfg.pontos_min_resgate || 100) &&
+                                  (loyaltyCfg.valor_desconto_cents || 0) > 0
+                                ) {
+                                  setUseLoyaltyPoints(true)
+                                }
                                 setCustomerName(res.customer.nome)
-                                setCustomerPhone(res.customer.telefone || digits)
+                                setCustomerPhone(phoneClean)
                                 setTotemLoginPass('')
                               } catch (err) {
                                 setTotemLoginError(
