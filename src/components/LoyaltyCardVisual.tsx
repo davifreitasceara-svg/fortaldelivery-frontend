@@ -131,7 +131,7 @@ export function LoyaltyCardVisual({
   current,
   goal,
   rewardLabel,
-  brandFooter = 'Fortal Rewards',
+  brandFooter,
   rulesFooter,
   compact = false,
 }: LoyaltyCardVisualProps) {
@@ -334,12 +334,14 @@ export function LoyaltyCardVisual({
             <span style={{ color: textMuted }}>Recompensa: </span>
             <strong className="font-extrabold">{rewardLabel}</strong>
           </div>
-          <div
-            className="text-[11px] font-bold tracking-tight shrink-0"
-            style={{ color: textMuted }}
-          >
-            {brandFooter}
-          </div>
+          {brandFooter ? (
+            <div
+              className="text-[11px] font-bold tracking-tight shrink-0"
+              style={{ color: textMuted }}
+            >
+              {brandFooter}
+            </div>
+          ) : null}
         </div>
         {rulesFooter && rulesFooter.length > 0 && (
           <div

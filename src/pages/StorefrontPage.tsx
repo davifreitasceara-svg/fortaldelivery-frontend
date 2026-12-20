@@ -312,6 +312,29 @@ function MobileStorefrontView() {
     }
   }
 
+  // Atualiza saldo real do cliente (cartão fidelidade, endereços e pedidos) direto do banco
+  const refreshCustomerSession = () => {
+    const savedPhone =
+      customerSession?.customer?.celular?.replace(/\D/g, '') ||
+      localStorage.getItem(`fortal_customer_phone_${sigla}`) ||
+      ''
+    const savedToken =
+      customerSession?.session_token ||
+      localStorage.getItem(`fortal_customer_token_${sigla}`) ||
+      ''
+    if (!savedPhone || !savedToken) return
+    const qs = new URLSearchParams({ phone: savedPhone, token: savedToken })
+    apiFetch<CustomerSessionData>(
+      `/api/public/stores/${sigla}/customer?${qs.toString()}`,
+    )
+      .then((res) => {
+        if (res.found && res.customer) {
+          setCustomerSession(res)
+        }
+      })
+      .catch(() => {})
+  }
+
   // Restaura login por telefone salvo no navegador (validado pelo session_token)
   useEffect(() => {
     const savedPhone = localStorage.getItem(`fortal_customer_phone_${sigla}`)
@@ -538,6 +561,8 @@ function MobileStorefrontView() {
       setScheduleMode('agora')
       setScheduleDate('')
       setScheduleTime('')
+      setUseLoyaltyPoints(false)
+      refreshCustomerSession()
       if (isMesaMode) {
         refetchMesaComanda()
         const rdLabel = res.rodada && res.rodada > 1 ? `Rodada ${res.rodada} adicionada` : 'Pedido enviado'
@@ -1751,6 +1776,7 @@ function MobileStorefrontView() {
                       type="button"
                       onClick={() => {
                         if (isLogged) {
+                          refreshCustomerSession()
                           setLoyaltyCardModalOpen(true)
                         } else {
                           setOpenLoyaltyAfterLogin(true)
