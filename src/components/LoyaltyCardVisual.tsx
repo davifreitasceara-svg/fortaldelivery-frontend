@@ -172,12 +172,36 @@ export function LoyaltyCardVisual({
         color: textPrimary,
       }}
     >
-      {/* Marca d'água sutil no canto inferior direito */}
+      {/* Marca d'água oficial do símbolo FortalDelivery (Fortaleza) no canto inferior direito */}
       <div
-        className="pointer-events-none absolute -bottom-6 -right-5 opacity-[0.06] -rotate-12"
+        className="pointer-events-none absolute -bottom-5 -right-4 opacity-[0.09] -rotate-12"
         style={{ color: lightBg ? safeAccent : '#ffffff' }}
+        aria-hidden="true"
       >
-        {renderStampGlyph(icon, 'w-32 h-32', 1.6)}
+        <svg
+          viewBox="0 0 120 96"
+          className="w-36 h-28"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="5.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {/* Base / muralha */}
+          <path d="M12 82 H108" />
+          {/* Torre esquerda */}
+          <path d="M18 82 V42 H26 V49 H33 V42 H41 V52" />
+          {/* Torre central mais alta (Fortaleza) */}
+          <path d="M41 52 V24 H49 V31 H56 V24 H64 V31 H71 V24 H79 V52" />
+          {/* Torre direita */}
+          <path d="M79 52 V42 H87 V49 H94 V42 H102 V82" />
+          {/* Portão em arco central */}
+          <path d="M51 82 V64 C51 58.5 55 55 60 55 C65 55 69 58.5 69 64 V82" />
+          {/* Janelas das torres */}
+          <rect x="27" y="59" width="6" height="9" rx="1.5" fill="currentColor" stroke="none" />
+          <rect x="87" y="59" width="6" height="9" rx="1.5" fill="currentColor" stroke="none" />
+          <rect x="57" y="38" width="6" height="8" rx="1.5" fill="currentColor" stroke="none" />
+        </svg>
       </div>
 
       {/* Cabeçalho: Avatar / Logo + Kicker + Título + Pill Contador */}
