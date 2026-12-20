@@ -1635,11 +1635,49 @@ export function TablesPage() {
     }>
   >([])
   const [splitPeople, setSplitPeople] = useState(1)
-  const [serviceChargeEnabled, setServiceChargeEnabled] = useState(false)
-  const [serviceChargePct, setServiceChargePct] = useState(10)
-  const [couvertEnabled, setCouvertEnabled] = useState(false)
-  const [couvertValueStr, setCouvertValueStr] = useState('15,00')
+  const [serviceChargeMandatory, setServiceChargeMandatory] = useState<boolean>(
+    () => localStorage.getItem('fortal_mesa_service_mandatory') === '1',
+  )
+  const [couvertMandatory, setCouvertMandatory] = useState<boolean>(
+    () => localStorage.getItem('fortal_mesa_couvert_mandatory') === '1',
+  )
+  const [serviceChargeEnabled, setServiceChargeEnabled] = useState<boolean>(
+    () => localStorage.getItem('fortal_mesa_service_mandatory') === '1',
+  )
+  const [serviceChargePct, setServiceChargePct] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('fortal_mesa_service_pct'))
+    return Number.isFinite(saved) && saved >= 0 && saved <= 30 ? saved : 10
+  })
+  const [couvertEnabled, setCouvertEnabled] = useState<boolean>(
+    () => localStorage.getItem('fortal_mesa_couvert_mandatory') === '1',
+  )
+  const [couvertValueStr, setCouvertValueStr] = useState<string>(
+    () => localStorage.getItem('fortal_mesa_couvert_val') || '15,00',
+  )
   const [couvertQty, setCouvertQty] = useState(1)
+
+  const toggleServiceMandatory = (mandatory: boolean) => {
+    setServiceChargeMandatory(mandatory)
+    localStorage.setItem('fortal_mesa_service_mandatory', mandatory ? '1' : '0')
+    if (mandatory) setServiceChargeEnabled(true)
+  }
+
+  const toggleCouvertMandatory = (mandatory: boolean) => {
+    setCouvertMandatory(mandatory)
+    localStorage.setItem('fortal_mesa_couvert_mandatory', mandatory ? '1' : '0')
+    if (mandatory) setCouvertEnabled(true)
+  }
+
+  const updateServicePct = (pct: number) => {
+    const clamped = Math.max(0, Math.min(30, pct))
+    setServiceChargePct(clamped)
+    localStorage.setItem('fortal_mesa_service_pct', String(clamped))
+  }
+
+  const updateCouvertVal = (val: string) => {
+    setCouvertValueStr(val)
+    localStorage.setItem('fortal_mesa_couvert_val', val)
+  }
   const [closePayment, setClosePayment] = useState<'pix' | 'credito' | 'debito' | 'dinheiro'>('pix')
   const [transferTargetId, setTransferTargetId] = useState<number | ''>('')
   const [qrTable, setQrTable] = useState<{ id: number; nome: string; num: string } | null>(null)
@@ -1871,9 +1909,8 @@ export function TablesPage() {
         }),
       }),
     onSuccess: () => {
-      setServiceChargeEnabled(false)
-      setServiceChargePct(10)
-      setCouvertEnabled(false)
+      setServiceChargeEnabled(serviceChargeMandatory)
+      setCouvertEnabled(couvertMandatory)
       setCouvertQty(1)
       setSplitPeople(1)
       setPendingPinAction(null)
@@ -2860,35 +2897,75 @@ export function TablesPage() {
                           </span>
                         </div>
 
-                        {/* Taxa de Garçom / Serviço (%) Opcional */}
+                        {/* Taxa de Garçom / Serviço (%) — Opcional ou Obrigatório */}
                         <div className="space-y-2 pt-2 border-t border-white/10">
-                          <label className="flex items-center justify-between text-xs cursor-pointer select-none">
-                            <span className="text-slate-200 font-semibold">
-                              Taxa de Garçom / Serviço (opcional)
-                            </span>
-                            <span className="inline-flex items-center gap-2">
-                              {serviceChargeEnabled && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <label
+                              className={`flex items-center gap-2 select-none ${
+                                serviceChargeMandatory ? 'cursor-default' : 'cursor-pointer'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={serviceChargeMandatory || serviceChargeEnabled}
+                                disabled={serviceChargeMandatory}
+                                onChange={(e) => setServiceChargeEnabled(e.target.checked)}
+                                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-90"
+                              />
+                              <span className="text-slate-100 font-semibold">
+                                Taxa de Garçom / Serviço{' '}
+                                <span
+                                  className={
+                                    serviceChargeMandatory
+                                      ? 'text-emerald-300 font-extrabold'
+                                      : 'text-slate-400'
+                                  }
+                                >
+                                  ({serviceChargeMandatory ? 'obrigatório' : 'opcional'})
+                                </span>
+                              </span>
+                            </label>
+                            <div className="inline-flex items-center gap-2">
+                              {(serviceChargeMandatory || serviceChargeEnabled) && (
                                 <span className="text-emerald-300 font-bold tabular-nums">
                                   +{formatBRL(svcCents)}
                                 </span>
                               )}
-                              <input
-                                type="checkbox"
-                                checked={serviceChargeEnabled}
-                                onChange={(e) => setServiceChargeEnabled(e.target.checked)}
-                                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
-                              />
-                            </span>
-                          </label>
+                              <div className="inline-flex rounded-lg bg-white/10 p-0.5 text-[10px] font-extrabold">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleServiceMandatory(false)}
+                                  className={`px-2 py-0.5 rounded-md cursor-pointer transition ${
+                                    !serviceChargeMandatory
+                                      ? 'bg-white text-slate-900'
+                                      : 'text-slate-300 hover:text-white'
+                                  }`}
+                                >
+                                  Opcional
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleServiceMandatory(true)}
+                                  className={`px-2 py-0.5 rounded-md cursor-pointer transition ${
+                                    serviceChargeMandatory
+                                      ? 'bg-emerald-500 text-white'
+                                      : 'text-slate-300 hover:text-white'
+                                  }`}
+                                >
+                                  Obrigatório
+                                </button>
+                              </div>
+                            </div>
+                          </div>
 
-                          {serviceChargeEnabled && (
+                          {(serviceChargeMandatory || serviceChargeEnabled) && (
                             <div className="flex items-center justify-between gap-2 bg-white/10 rounded-xl p-2">
                               <div className="inline-flex items-center gap-1">
                                 {[10, 12, 15].map((pct) => (
                                   <button
                                     key={pct}
                                     type="button"
-                                    onClick={() => setServiceChargePct(pct)}
+                                    onClick={() => updateServicePct(pct)}
                                     className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
                                       serviceChargePct === pct
                                         ? 'bg-emerald-500 text-white'
@@ -2905,11 +2982,7 @@ export function TablesPage() {
                                   min={0}
                                   max={30}
                                   value={serviceChargePct}
-                                  onChange={(e) =>
-                                    setServiceChargePct(
-                                      Math.max(0, Math.min(30, Number(e.target.value) || 0)),
-                                    )
-                                  }
+                                  onChange={(e) => updateServicePct(Number(e.target.value) || 0)}
                                   className="w-12 px-2 py-1 rounded-lg bg-white/15 border border-white/20 text-white text-center text-xs font-extrabold tabular-nums outline-none"
                                 />
                                 <span className="text-xs font-bold text-slate-300">%</span>
@@ -2918,28 +2991,68 @@ export function TablesPage() {
                           )}
                         </div>
 
-                        {/* Couvert Artístico (Opcional) */}
+                        {/* Couvert Artístico — Opcional ou Obrigatório */}
                         <div className="space-y-2 pt-2 border-t border-white/10">
-                          <label className="flex items-center justify-between text-xs cursor-pointer select-none">
-                            <span className="text-slate-200 font-semibold">
-                              Couvert Artístico (opcional)
-                            </span>
-                            <span className="inline-flex items-center gap-2">
-                              {couvertEnabled && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <label
+                              className={`flex items-center gap-2 select-none ${
+                                couvertMandatory ? 'cursor-default' : 'cursor-pointer'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={couvertMandatory || couvertEnabled}
+                                disabled={couvertMandatory}
+                                onChange={(e) => setCouvertEnabled(e.target.checked)}
+                                className="w-4 h-4 accent-amber-400 rounded cursor-pointer disabled:opacity-90"
+                              />
+                              <span className="text-slate-100 font-semibold">
+                                Couvert Artístico{' '}
+                                <span
+                                  className={
+                                    couvertMandatory
+                                      ? 'text-amber-300 font-extrabold'
+                                      : 'text-slate-400'
+                                  }
+                                >
+                                  ({couvertMandatory ? 'obrigatório' : 'opcional'})
+                                </span>
+                              </span>
+                            </label>
+                            <div className="inline-flex items-center gap-2">
+                              {(couvertMandatory || couvertEnabled) && (
                                 <span className="text-amber-300 font-bold tabular-nums">
                                   +{formatBRL(couvertTotalCents)}
                                 </span>
                               )}
-                              <input
-                                type="checkbox"
-                                checked={couvertEnabled}
-                                onChange={(e) => setCouvertEnabled(e.target.checked)}
-                                className="w-4 h-4 accent-amber-400 rounded cursor-pointer"
-                              />
-                            </span>
-                          </label>
+                              <div className="inline-flex rounded-lg bg-white/10 p-0.5 text-[10px] font-extrabold">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCouvertMandatory(false)}
+                                  className={`px-2 py-0.5 rounded-md cursor-pointer transition ${
+                                    !couvertMandatory
+                                      ? 'bg-white text-slate-900'
+                                      : 'text-slate-300 hover:text-white'
+                                  }`}
+                                >
+                                  Opcional
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCouvertMandatory(true)}
+                                  className={`px-2 py-0.5 rounded-md cursor-pointer transition ${
+                                    couvertMandatory
+                                      ? 'bg-amber-400 text-slate-950'
+                                      : 'text-slate-300 hover:text-white'
+                                  }`}
+                                >
+                                  Obrigatório
+                                </button>
+                              </div>
+                            </div>
+                          </div>
 
-                          {couvertEnabled && (
+                          {(couvertMandatory || couvertEnabled) && (
                             <div className="grid grid-cols-2 gap-2 bg-white/10 rounded-xl p-2">
                               <div className="space-y-1">
                                 <div className="text-[10px] font-bold text-slate-300">
@@ -2947,7 +3060,7 @@ export function TablesPage() {
                                 </div>
                                 <input
                                   value={couvertValueStr}
-                                  onChange={(e) => setCouvertValueStr(e.target.value)}
+                                  onChange={(e) => updateCouvertVal(e.target.value)}
                                   placeholder="15,00"
                                   className="w-full px-2.5 py-1.5 rounded-lg bg-white/15 border border-white/20 text-white text-xs font-extrabold tabular-nums outline-none"
                                 />

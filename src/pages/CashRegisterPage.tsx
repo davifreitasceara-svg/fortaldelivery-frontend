@@ -98,38 +98,67 @@ function parseReaisToCents(raw: string): number {
   return Number(digits)
 }
 
+function fmtDateTime(raw?: string | null): string {
+  if (!raw) return '-'
+  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/)
+  if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`
+  return raw
+}
+
+function escHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
 function printClosingReceipt(sess: CashSession, storeName: string) {
-  const win = window.open('', '_blank', 'width=420,height=720')
-  if (!win) return
   const diffLabel =
     sess.difference_cents === 0
       ? 'CAIXA BATIDO (R$ 0,00)'
       : sess.difference_cents > 0
         ? `SOBRA: +${formatBRL(sess.difference_cents)}`
         : `FALTA (QUEBRA): -${formatBRL(Math.abs(sess.difference_cents))}`
+  const nowStr = new Date().toLocaleString('pt-BR')
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
 <title>Fechamento de Caixa #${sess.id}</title>
 <style>
-  body { font-family: 'Courier New', monospace; width: 300px; margin: 12px auto; color: #111; font-size: 12px; }
-  h2, h3 { text-align: center; margin: 4px 0; }
-  .line { border-top: 1px dashed #444; margin: 8px 0; }
-  .row { display: flex; justify-content: space-between; margin: 3px 0; }
+  @page { size: 80mm auto; margin: 2mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    width: 76mm;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 4mm 2mm;
+    color: #000;
+    background: #fff;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  h2 { text-align: center; margin: 0 0 2px; font-size: 15px; text-transform: uppercase; }
+  h3 { text-align: center; margin: 0 0 6px; font-size: 12px; letter-spacing: 0.5px; }
+  .line { border-top: 1px dashed #000; margin: 7px 0; }
+  .row { display: flex; justify-content: space-between; gap: 6px; margin: 2px 0; }
+  .row span:last-child { text-align: right; white-space: nowrap; }
   .bold { font-weight: bold; }
+  .big { font-size: 13px; }
   .center { text-align: center; }
-  @media print { body { margin: 0; width: 100%; } }
+  .sig { margin-top: 22px; border-top: 1px solid #000; padding-top: 4px; text-align: center; font-size: 11px; }
 </style>
 </head>
 <body>
-  <h2>${storeName}</h2>
+  <h2>${escHtml(storeName)}</h2>
   <h3>FECHAMENTO DE CAIXA #${sess.id}</h3>
   <div class="line"></div>
-  <div class="row"><span>Abertura:</span><span>${sess.opened_at}</span></div>
-  <div class="row"><span>Aberto por:</span><span>${sess.opened_by}</span></div>
-  <div class="row"><span>Fechamento:</span><span>${sess.closed_at || '-'}</span></div>
-  <div class="row"><span>Fechado por:</span><span>${sess.closed_by || '-'}</span></div>
+  <div class="row"><span>Abertura:</span><span>${escHtml(fmtDateTime(sess.opened_at))}</span></div>
+  <div class="row"><span>Aberto por:</span><span>${escHtml(sess.opened_by)}</span></div>
+  <div class="row"><span>Fechamento:</span><span>${escHtml(fmtDateTime(sess.closed_at))}</span></div>
+  <div class="row"><span>Fechado por:</span><span>${escHtml(sess.closed_by || '-')}</span></div>
   <div class="line"></div>
   <div class="bold">RESUMO DE VENDAS (${sess.sales_count} pedidos)</div>
   <div class="row"><span>Dinheiro:</span><span>${formatBRL(sess.sales_cash_cents)}</span></div>
@@ -137,7 +166,7 @@ function printClosingReceipt(sess: CashSession, storeName: string) {
   <div class="row"><span>Cartão Crédito:</span><span>${formatBRL(sess.sales_credit_cents)}</span></div>
   <div class="row"><span>Cartão Débito:</span><span>${formatBRL(sess.sales_debit_cents)}</span></div>
   ${sess.sales_other_cents > 0 ? `<div class="row"><span>Outros / Apps:</span><span>${formatBRL(sess.sales_other_cents)}</span></div>` : ''}
-  <div class="row bold"><span>TOTAL VENDAS:</span><span>${formatBRL(sess.sales_total_cents)}</span></div>
+  <div class="row bold big"><span>TOTAL VENDAS:</span><span>${formatBRL(sess.sales_total_cents)}</span></div>
   <div class="row"><span>Taxas de Entrega:</span><span>${formatBRL(sess.delivery_fee_cents)}</span></div>
   <div class="row"><span>Descontos:</span><span>-${formatBRL(sess.discount_cents)}</span></div>
   <div class="row"><span>Cancelados (${sess.canceled_count}):</span><span>${formatBRL(sess.canceled_cents)}</span></div>
@@ -150,16 +179,52 @@ function printClosingReceipt(sess: CashSession, storeName: string) {
   <div class="row bold"><span>Esperado na Gaveta:</span><span>${formatBRL(sess.expected_cash_cents)}</span></div>
   <div class="row bold"><span>Contado na Gaveta:</span><span>${formatBRL(sess.counted_cash_cents)}</span></div>
   <div class="line"></div>
-  <div class="center bold">${diffLabel}</div>
-  ${sess.closing_notes ? `<div class="line"></div><div><b>Obs:</b> ${sess.closing_notes}</div>` : ''}
+  <div class="center bold big">${escHtml(diffLabel)}</div>
+  ${sess.closing_notes ? `<div class="line"></div><div><b>Obs:</b> ${escHtml(sess.closing_notes)}</div>` : ''}
+  <div class="sig">Assinatura do Operador / Gerente</div>
   <div class="line"></div>
-  <div class="center">FortalDelivery · Comprovante de Turno</div>
-  <script>window.onload = () => { window.print(); };</script>
+  <div class="center">Impresso em ${escHtml(nowStr)}</div>
 </body>
 </html>`
-  win.document.open()
-  win.document.write(html)
-  win.document.close()
+
+  // Impressão via iframe oculto (não é bloqueada por pop-up blockers e imprime direto na térmica/navegador)
+  const existing = document.getElementById('fortal-cash-print-frame')
+  if (existing) existing.remove()
+  const iframe = document.createElement('iframe')
+  iframe.id = 'fortal-cash-print-frame'
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  iframe.style.visibility = 'hidden'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentWindow?.document
+  if (!doc || !iframe.contentWindow) {
+    iframe.remove()
+    return
+  }
+  doc.open()
+  doc.write(html)
+  doc.close()
+
+  const win = iframe.contentWindow
+  const cleanup = () => {
+    setTimeout(() => {
+      if (iframe.parentNode) iframe.remove()
+    }, 500)
+  }
+  win.onafterprint = cleanup
+  setTimeout(() => {
+    try {
+      win.focus()
+      win.print()
+    } catch {
+      cleanup()
+    }
+  }, 150)
 }
 
 export function CashRegisterPage() {
